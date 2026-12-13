@@ -69,6 +69,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                          : ""),
                 $"{server.Server?.Sessions.All.Count ?? 0} browser session(s) - 'sessions' lists them",
                 $"{server.Shares.Count} shared link(s) - 'share' lists them",
+                $"{server.FileSystem.Locks.Count} WebDAV lock(s) - 'locks' lists them",
                 server.SSH is MimirSshServer ssh
                     ? $"{ssh.Sessions.Count} session(s) over SSH, port {ssh.Port} - 'who' lists them"
                     : "SSH off (--no-ssh)"
@@ -82,7 +83,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
         public override String Help()
 
-            => $"{CommandName} - since when the server runs, where it answers, its logins, mounts, sessions and shared links";
+            => $"{CommandName} - since when the server runs, where it answers, its logins, mounts, sessions, shared links and locks";
 
         #endregion
 

@@ -249,7 +249,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
                         var keys    = cli.Server.SSHKeys.RemoveAll(login);
                         var shares  = cli.Server.Shares.RemoveAll(login);
-                        var also    = (keys > 0 ? $", its {keys} SSH key(s)" : "") + (shares > 0 ? $", its {shares} shared link(s)" : "");
+                        var locks   = cli.Server.FileSystem.Locks.RemoveAll(login);
+                        var also    = (keys   > 0 ? $", its {keys} SSH key(s)"      : "") +
+                                      (shares > 0 ? $", its {shares} shared link(s)" : "") +
+                                      (locks  > 0 ? $", its {locks} WebDAV lock(s)"  : "");
 
                         cli.Server.Logger.Log(LogLevel.Info, $"{cli.Who} removed the login '{login}'{also}.");
 

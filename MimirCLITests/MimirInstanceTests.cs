@@ -311,6 +311,53 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
 
         }
 
+        [Test]
+        public async Task WebDAV_Answers_AndItsLocksAreListedAndEnded()
+        {
+
+            await using var instance = New(Settings(UseTLS: false));
+            await instance.Start();
+
+            instance.Accounts.Add("alice", "alices-password");
+
+            Assert.That(String.Join("\n", Banner.Lines(instance)), Does.Contain($"{instance.URL}dav/"));
+
+            using var client = new HttpClient { BaseAddress = new Uri(instance.URL) };
+            client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("alice:alices-password")));
+
+            using (var put = await client.PutAsync("dav/shared/notes.txt", new StringContent("notes")))
+                Assert.That(put.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+
+            using (var locked = await client.SendAsync(new HttpRequestMessage(new HttpMethod("LOCK"), "dav/shared/notes.txt") {
+                                                           Content = new StringContent("<d:lockinfo xmlns:d=\"DAV:\"><d:lockscope><d:exclusive/></d:lockscope><d:locktype><d:write/></d:locktype></d:lockinfo>",
+                                                                                       System.Text.Encoding.UTF8, "application/xml")
+                                                       }))
+                Assert.That(locked.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            var cli    = new MimirCLI(instance);
+            var locks  = new LocksCommand(cli);
+            var held   = instance.FileSystem.Locks.All.Single();
+            var id     = held.Token["urn:uuid:".Length..][..LocksCommand.ShortLength];
+
+            Assert.That(String.Join("\n", await locks.Execute([ "locks" ], CancellationToken.None)),                Does.Contain(id).And.Contain("/shared/notes.txt"));
+            Assert.That(String.Join("\n", await new StatusCommand(cli).Execute([ "status" ], CancellationToken.None)), Does.Contain("1 WebDAV lock(s)"));
+
+            using (var refused = await client.PutAsync("dav/shared/notes.txt", new StringContent("again")))
+                Assert.That((Int32) refused.StatusCode, Is.EqualTo(423));
+
+            Assert.That(String.Join("\n", await locks.Execute([ "locks", "remove", "abc" ], CancellationToken.None)), Does.Contain("no lock"));
+            Assert.That(String.Join("\n", await locks.Execute([ "locks", "remove", id ],    CancellationToken.None)), Does.Contain("Ended the lock"));
+
+            using (var free = await client.PutAsync("dav/shared/notes.txt", new StringContent("again")))
+                Assert.That(free.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+
+            await instance.FileSystem.For(instance.Accounts.Find("alice")!).LockAsync(VirtualPath.Parse("/shared/notes.txt"), Exclusive: true, Infinite: false, Owner: null, Timeout: TimeSpan.FromMinutes(5));
+
+            Assert.That(String.Join("\n", await new UserCommand(cli).Execute([ "user", "remove", "alice" ], CancellationToken.None)), Does.Contain("its 1 WebDAV lock(s)"));
+            Assert.That(instance.FileSystem.Locks.All, Is.Empty);
+
+        }
+
     }
 
 }

@@ -14,13 +14,14 @@ CLIs: defaults in code ([`Configuration.cs`](MimirCLI/Configuration.cs)),
 switches for one start, a banner that says what matters, and a command line
 with Tab completion while the server runs.
 
-> **Status: phases 1 to 6 of the work plan.** The server keeps logins, mounts
+> **Status: phases 1 to 7 of the work plan.** The server keeps logins, mounts
 > and the virtual file system, speaks its HTTP API over HTTPS — see [the
 > API](libs/Mimir/README.md#the-http-api) — and has a file browser for it:
 > signing in, folders, uploads by drag and drop with progress, previews,
-> renaming, deleting, and links for people without a login. Its command line
-> is served over SSH as well, and it runs as a systemd service. WebDAV, SFTP
-> and sync come next. Not for the Internet yet.
+> renaming, deleting, and links for people without a login. The same files
+> are a network drive over WebDAV. Its command line is served over SSH as
+> well, and it runs as a systemd service. SFTP and sync come next. Not for
+> the Internet yet.
 
 ## Run it
 
@@ -83,6 +84,32 @@ prompt, `share add alice /shared/plan.pdf` makes one for alice. A link only
 ever gives away what its login may still change: see
 [the rules](libs/Mimir/README.md#links-for-people-without-a-login).
 
+## As a network drive
+
+The files are a network drive over WebDAV at `https://<host>:8443/dav/`,
+signed in with a login and its password; the file browser shows the address
+of every folder below its list. See [the rules](libs/Mimir/README.md#webdav).
+
+- **Windows:** Explorer, *This PC* → *Map network drive* → *Connect to a
+  Web site…*, or `net use`. Windows sends a password over HTTPS only, and
+  only to a server whose certificate it trusts — the self-signed one of the
+  first start it does not: give `--certificate` a real one, or trust that one
+  on the client. It also refuses files over 50 MB until
+  `FileSizeLimitInBytes` in
+  `HKLM\SYSTEM\CurrentControlSet\Services\WebClient\Parameters` says more.
+- **macOS:** Finder, *Go* → *Connect to Server…*,
+  `https://<host>:8443/dav/`.
+- **Linux:** GNOME Files and KDE Dolphin take `davs://<host>:8443/dav/`;
+  davfs2 and rclone mount it.
+
+```powershell
+net use M: https://files.example.org:8443/dav/ /user:alice
+```
+
+A program that has a file open keeps it locked — for others, and for the
+file browser. A lock it leaves behind ends by itself within an hour;
+`locks remove` at the prompt ends it at once.
+
 ## The command line over SSH
 
 The same command line is served over SSH, on the loopback, port 8022 — the way
@@ -119,12 +146,13 @@ journal. See [docs/systemd.md](docs/systemd.md).
 
 | Command | What it does |
 |---------|--------------|
-| `status` | since when it runs, where it answers, its logins, mounts, sessions and shared links |
+| `status` | since when it runs, where it answers, its logins, mounts, sessions, shared links and locks |
 | `config` | the banner once more |
-| `user list` / `add <login> [<pw>]` / `passwd <login> [<pw>]` / `groups <login> [<group>…]` / `remove <login>` | the logins; without a password one is made up and shown once; `remove` takes their SSH keys and links along |
+| `user list` / `add <login> [<pw>]` / `passwd <login> [<pw>]` / `groups <login> [<group>…]` / `remove <login>` | the logins; without a password one is made up and shown once; `remove` takes their SSH keys, links and locks along |
 | `user keys <login>` / `keys <login> add <public key>` / `keys <login> remove <fingerprint>` | a login's SSH keys |
 | `mount list` / `add <path> <dir>` / `remove <path>` / `grant <path> <login\|@group\|*> r\|rw\|none` | the shared directories and who may read or write them |
 | `ls <login> [<path>]` | what a login sees in the virtual file system |
+| `locks` / `locks remove <id>` | the WebDAV locks — what is held open, by whom, for how long — and ending one that is in the way |
 | `share list` / `add <login> <path> [<days>\|never] [<pw>]` / `remove <id>` | the links for people without a login; `add` makes one of the login's, for 7 days unless told otherwise, and shows it once |
 | `sessions list` / `end <login>` | the browsers signed in and the sessions over SSH, and signing a login out of all of them |
 | `who` | who is at the command line over SSH, and which session is yours |
@@ -153,7 +181,7 @@ a copy.
 | Path | What |
 |------|------|
 | `MimirCLI/` | the program: switches, banner, wiring (`MimirInstance.cs`), the commands in `CLI/CLICommands/`, the command line over SSH in `SSH/`, systemd in `Systemd/` |
-| `MimirCLITests/` | its tests: switches, first start, HTTPS, SSH, systemd, the commands |
+| `MimirCLITests/` | its tests: switches, first start, HTTPS, WebDAV, SSH, systemd, the commands |
 | `docs/` | [running it under systemd](docs/systemd.md) |
 | `libs/Mimir/` | the server library and its web frontend — submodule |
 | `libs/Hermod/` | HTTP, TLS, SSH, SFTP — submodule |

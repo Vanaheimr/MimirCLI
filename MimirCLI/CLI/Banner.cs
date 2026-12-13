@@ -74,6 +74,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             }
 
             Add("web",             $"{Server.URL} - listening on {settings.ListenAddress}, port {Server.Server?.Port ?? settings.Port}");
+            Add("WebDAV",          $"{Server.URL}dav/\n" +
+                                    "the files as a network drive, signed in with a login");
             if (Server.SSH is MimirSshServer ssh)
             {
 

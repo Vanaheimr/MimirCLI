@@ -143,7 +143,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
                         return [ madeUp
                                      ? $"'{login}' has the password '{password}' now - shown this once."
-                                     : $"'{login}' has the password you gave it now. It is in this command line's history as well." ];
+                                     : $"'{login}' has the password you gave it now. It is in this command line's history as well.",
+                                 "Every browser it was signed in with is signed out." ];
 
                     }
 
@@ -174,7 +175,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
                         cli.Server.Logger.Log(LogLevel.Info, $"{cli.Who} removed the login '{Arguments[2]}'.");
 
-                        return [ $"Removed '{Arguments[2]}'. Its private directory stays on the disk: {Path.Combine(cli.Server.FileSystem.HomesDirectory ?? "", Arguments[2])}" ];
+                        return [ $"Removed '{Arguments[2]}', and signed it out everywhere. Its private directory stays on the disk: {Path.Combine(cli.Server.FileSystem.HomesDirectory ?? "", Arguments[2])}" ];
 
                     default:
                         return [ $"Usage: {Help()}" ];

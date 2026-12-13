@@ -1,5 +1,8 @@
 # MimirCLI
 
+[![CI](https://github.com/Vanaheimr/MimirCLI/actions/workflows/ci.yml/badge.svg)](https://github.com/Vanaheimr/MimirCLI/actions/workflows/ci.yml)
+[![Nightly](https://github.com/Vanaheimr/MimirCLI/actions/workflows/nightly.yml/badge.svg)](https://github.com/Vanaheimr/MimirCLI/actions/workflows/nightly.yml)
+
 A file server in the spirit of Dropbox and ownCloud, run from a console: every
 login has a private directory, the server shares further directories — on any
 disk — with the logins, groups or everybody it is told to, and a browser shows
@@ -11,11 +14,12 @@ CLIs: defaults in code ([`Configuration.cs`](MimirCLI/Configuration.cs)),
 switches for one start, a banner that says what matters, and a command line
 with Tab completion while the server runs.
 
-> **Status: phase 1 and 2 of the work plan.** The server starts, serves its
-> web frontend and a status API over HTTPS, and keeps logins, mounts and the
-> virtual file system — which the prompt already uses (`ls <login>`). Signing
-> in, listing, uploading and downloading over HTTP come next, then the file
-> browser, share links, WebDAV, SFTP/FISH and sync. Not for the Internet yet.
+> **Status: phases 1 to 3 of the work plan.** The server keeps logins, mounts
+> and the virtual file system, and speaks its HTTP API over HTTPS: signing
+> in, listing, downloading with ranges, uploading, folders, removing, moving —
+> see [the API](libs/Mimir/README.md#the-http-api). The file browser in the
+> web frontend comes next, then share links, WebDAV, SFTP/FISH and sync. Not
+> for the Internet yet.
 
 ## Run it
 
@@ -48,6 +52,22 @@ made in): hostname, port, listen address, certificate, the
 configuration and data directories, `--frontend <dir>` to serve the frontend
 from `npm run watch` instead of the built-in one, and the console log level.
 
+Until the file browser is there, curl speaks the API — `curl.exe`, because in
+Windows PowerShell 5.1 `curl` is `Invoke-WebRequest`. `-k` accepts the
+self-signed certificate; `<pw>` is the password the first start showed:
+
+```powershell
+curl.exe -k -u admin:<pw> -T notes.txt https://localhost:8443/api/v1/files/shared/notes.txt
+```
+
+```powershell
+curl.exe -k -u admin:<pw> https://localhost:8443/api/v1/list/shared
+```
+
+```powershell
+curl.exe -k -u admin:<pw> -o notes.txt https://localhost:8443/api/v1/files/shared/notes.txt
+```
+
 ## At the prompt
 
 | Command | What it does |
@@ -57,6 +77,7 @@ from `npm run watch` instead of the built-in one, and the console log level.
 | `user list` / `add <login> [<pw>]` / `passwd <login> [<pw>]` / `groups <login> [<group>…]` / `remove <login>` | the logins; without a password one is made up and shown once |
 | `mount list` / `add <path> <dir>` / `remove <path>` / `grant <path> <login\|@group\|*> r\|rw\|none` | the shared directories and who may read or write them |
 | `ls <login> [<path>]` | what a login sees in the virtual file system |
+| `sessions list` / `end <login>` | the browsers signed in, and signing a login out of all of them |
 | `log [debug\|info\|warning\|error\|off]` | how much of the log the console shows |
 | `help`, `history`, `quit` | from Styx; Ctrl+C and SIGTERM stop the server too |
 

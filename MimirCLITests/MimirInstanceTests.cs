@@ -169,6 +169,34 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
         }
 
         [Test]
+        public async Task Sessions_AreListed_AndEnded()
+        {
+
+            await using var instance = New(Settings(UseTLS: false));
+            await instance.Start();
+
+            instance.Accounts.Add("alice", "alices-password");
+
+            var cli       = new MimirCLI(instance);
+            var sessions  = new SessionsCommand(cli);
+
+            Assert.That(String.Join("\n", await sessions.Execute([ "sessions" ], CancellationToken.None)), Does.Contain("No browser"));
+
+            using var handler = new HttpClientHandler { CookieContainer = new CookieContainer() };
+            using var client  = new HttpClient(handler) { BaseAddress = new Uri($"http://localhost:{instance.Server!.Port}/") };
+
+            using (var signIn = await client.PostAsync("api/v1/session", new StringContent("{\"login\":\"alice\",\"password\":\"alices-password\"}", System.Text.Encoding.UTF8, "application/json")))
+                Assert.That(signIn.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            Assert.That(String.Join("\n", await sessions.Execute([ "sessions", "list" ], CancellationToken.None)), Does.Contain("alice"));
+            Assert.That(String.Join("\n", await sessions.Execute([ "sessions", "end", "alice" ], CancellationToken.None)), Does.Contain("signed out of 1"));
+
+            using (var after = await client.GetAsync("api/v1/session"))
+                Assert.That(after.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+        }
+
+        [Test]
         public async Task Commands_ChangeLoginsAndMounts()
         {
 

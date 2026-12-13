@@ -1,0 +1,194 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  # Pull requests: one run per branch, newest wins. Pushes: one run per commit,
+  # and nothing cancels anything - a commit with no verdict is a hole nobody
+  # comes back to fill. The same arrangement as Hermod, SMTPServerCLI and the
+  # other repositories of this stack.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+
+  # ---------------------------------------------------------------------------
+  # One leg per platform this server meets:
+  #
+  #  * Windows, where it is developed and typed at - and where the file names
+  #    VirtualPath refuses (NUL, trailing dots, colons) are real problems.
+  #  * Debian 13, where it is deployed. GitHub has no Debian runner image, so
+  #    this leg is an Ubuntu runner carrying a debian:13 container.
+  #
+  # fail-fast is off: "red on exactly one platform" is the most useful thing a
+  # two-leg matrix says, so one leg must not cancel the other.
+  # ---------------------------------------------------------------------------
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            leg: windows-latest
+          - os: ubuntu-latest
+            container: debian:13
+            leg: debian-13-container
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    steps:
+
+      # Before the checkout: the deepest paths below the clone root are long
+      # enough for the classic 260-character limit to stop a submodule halfway.
+      - name: Allow long paths (Windows)
+        if: runner.os == 'Windows'
+        run: git config --system core.longpaths true
+
+      # Also before the checkout: without git, actions/checkout falls back to a
+      # tarball, which brings no submodules. The rest is what .NET needs on a
+      # bare Debian, and xz-utils for the Node tarball setup-node unpacks.
+      - name: Install prerequisites (Debian container)
+        if: runner.os == 'Linux'
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git libicu76 libssl3t64 libstdc++6 tzdata xz-utils && git config --global --add safe.directory '*'
+
+      # The libraries at the commits this repository pins: whether this
+      # combination of Hermod, Styx and Mimir works is the question asked here.
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      # The web frontend lives in the Mimir library and is embedded into it.
+      # package.json asks for Node >= 22; the container's own is older.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: libs/Mimir/Frontend/package-lock.json
+
+      - name: Install the frontend dependencies
+        working-directory: libs/Mimir/Frontend
+        run: npm ci
+
+      - name: Typecheck the frontend
+        working-directory: libs/Mimir/Frontend
+        run: npm run typecheck
+
+      - name: Test the frontend
+        working-directory: libs/Mimir/Frontend
+        run: npm test
+
+      # Built here rather than left to MSBuild: Mimir.csproj would run webpack
+      # itself, but a bundle that fails to build is easier to read in a step of
+      # its own than in the middle of an MSBuild log.
+      - name: Build the frontend bundle
+        working-directory: libs/Mimir/Frontend
+        run: npm run build
+
+      - name: Build
+        run: dotnet build MimirCLI.slnx --configuration Release
+
+      # The program's tests - the switches, the first start, HTTPS with the
+      # certificate it made, the commands of its prompt - and Mimir's: the
+      # library is new enough that whether it holds together at this gitlink
+      # is worth asking here too. Hermod and Styx gate their own suites in
+      # their own repositories.
+      - name: Test
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -e
+          for project in MimirCLITests/MimirCLITests.csproj libs/Mimir/MimirTests/MimirTests.csproj; do
+              name="$(basename "$project" .csproj)"
+              dotnet test "$project" --configuration Release --no-build --logger "console;verbosity=normal" --logger "trx;LogFileName=$name-${{ matrix.leg }}.trx" --results-directory artifacts
+          done
+
+      # The question no test in-process asks: does the program start as a
+      # service manager starts it - no terminal, output into a file - answer
+      # over HTTPS, and stop on SIGTERM with exit code 0?
+      #
+      # Everything it writes goes to a temporary directory: a first start makes
+      # a login, a mount and a certificate, none of which belongs in a
+      # workspace whose cleanliness the build stamps into every assembly.
+      - name: The server starts, answers and stops (Debian)
+        if: matrix.leg == 'debian-13-container'
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -u
+          tmp="$(mktemp -d)"
+          dotnet MimirCLI/bin/Release/net11.0/MimirCLI.dll \
+              --hostname  ci.example.org \
+              --port      18443 \
+              --config    "$tmp/config" \
+              --data      "$tmp/data" \
+              > "$tmp/console.log" 2>&1 &
+          pid=$!
+
+          status=""
+          for _ in $(seq 1 60); do
+              status="$(curl -sk --max-time 5 https://127.0.0.1:18443/api/v1/status || true)"
+              [ -n "$status" ] && break
+              kill -0 "$pid" 2>/dev/null || break
+              sleep 1
+          done
+
+          index="$(curl -sk --max-time 5 -o /dev/null -w '%{http_code}' https://127.0.0.1:18443/ || true)"
+
+          kill -TERM "$pid" 2>/dev/null || true
+          stopped=1
+          for _ in $(seq 1 30); do
+              kill -0 "$pid" 2>/dev/null || { stopped=0; break; }
+              sleep 1
+          done
+          wait "$pid" 2>/dev/null
+          exit_code=$?
+
+          echo "status  -> ${status:-nothing}"
+          echo "index   -> ${index:-nothing}"
+          echo "SIGTERM -> $([ "$stopped" = 0 ] && echo "stopped, exit code $exit_code" || echo "still running")"
+
+          # What the banner says this was built from - in every run, because a
+          # stamp that reads "unknown" or "-dirty" is worth seeing while green.
+          awk '/^  built from/ { f = 1 } f && !/^  built from/ && !/^                   / { f = 0 } f' "$tmp/console.log" || true
+
+          fault=0
+          case "$status" in *'"service":"Mimir"'*) ;; *) echo "The status API did not answer."; fault=1 ;; esac
+          [ "$index" = 200 ] || { echo "The frontend was not served."; fault=1; }
+          if [ "$stopped" != 0 ]; then
+              echo "SIGTERM did not stop it."
+              kill -KILL "$pid" 2>/dev/null || true
+              fault=1
+          elif [ "$exit_code" != 0 ]; then
+              echo "It stopped on SIGTERM, but with exit code $exit_code."
+              fault=1
+          fi
+
+          if [ "$fault" != 0 ]; then
+              echo
+              echo "What it said, without the first-start password:"
+              grep -v -i password "$tmp/console.log" || echo "(nothing at all)"
+              exit 1
+          fi
+
+      # The same question in the form the other leg answers without process
+      # control: the assembly loads, its switches parse, it exits 0.
+      - name: The server runs (Windows)
+        if: runner.os == 'Windows'
+        run: dotnet MimirCLI/bin/Release/net11.0/MimirCLI.dll --help
+
+      # TRX keeps, per test, outcome, duration, message and stack trace. Also
+      # on red - that is when it is wanted.
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ matrix.leg }}
+          path: artifacts/*.trx

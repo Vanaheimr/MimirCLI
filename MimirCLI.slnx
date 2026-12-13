@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/Dependencies/">
+    <Project Path="libs/Hermod/Hermod/Hermod.csproj" />
+    <Project Path="libs/Styx/Styx/Styx.csproj" />
+    <Project Path="libs/Mimir/Mimir/Mimir.csproj" />
+    <Project Path="libs/Mimir/MimirTests/MimirTests.csproj" />
+  </Folder>
+  <Folder Name="/Frontend/">
+    <File Path="libs/Mimir/Frontend/package.json" />
+    <File Path="libs/Mimir/Frontend/tsconfig.json" />
+    <File Path="libs/Mimir/Frontend/webpack.config.js" />
+  </Folder>
+  <Project Path="MimirCLI/MimirCLI.csproj" />
+  <Project Path="MimirCLITests/MimirCLITests.csproj" />
+</Solution>

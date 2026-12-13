@@ -1,0 +1,105 @@
+/*
+ * Copyright (c) 2010-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * This file is part of Vanaheimr MimirCLI <https://www.github.com/Vanaheimr/MimirCLI>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+namespace org.GraphDefined.Vanaheimr.Mimir.CLI
+{
+
+    /// <summary>
+    /// The defaults of this file server.
+    ///
+    /// Everything the server needs lives here in the repository - there are NO environment variables
+    /// to set on the host. To change a default for good, edit the values below and rebuild; to change
+    /// one for a single start, the switches (-h lists them) override the most common ones without
+    /// writing them anywhere. What changes while the server runs - logins and mounts - is kept in
+    /// the config/ folder and changed at the server's prompt; see <see cref="ServerSettings.ConfigDirectory"/>.
+    /// </summary>
+    public static class Configuration
+    {
+
+        #region Identity & port
+
+        /// <summary>
+        /// The public hostname: in the URL the banner shows, and the name the self-signed certificate
+        /// of the first start is made out to.
+        /// </summary>
+        public const String    Hostname                 = "localhost";
+
+        /// <summary>
+        /// The name the server gives itself - in the browser's title bar and in its HTTP headers.
+        /// </summary>
+        public const String    ServerName               = "Mimir";
+
+        // 8443 so the server runs anywhere without root. For a real Internet-facing server change it
+        // to 443 (needs CAP_NET_BIND_SERVICE on Linux, or a port-forward).
+        /// <summary>The HTTPS port - the web frontend and, in later steps, the API and WebDAV.</summary>
+        public const UInt16    Port                     = 8443;
+
+        /// <summary>
+        /// The address the port is bound on: "any" for every IPv4 and IPv6 address - a file server is
+        /// there to be reached from other machines - "localhost" for this machine only, or one address.
+        /// </summary>
+        public const String    ListenAddress            = "any";
+
+        #endregion
+
+        #region Transport security (TLS)
+
+        /// <summary>
+        /// Speak TLS. Off only behind a reverse proxy that speaks it for this server: logins send their
+        /// passwords to it.
+        /// </summary>
+        public const Boolean   UseTLS                   = true;
+
+        /// <summary>
+        /// Password protecting the generated <c>config/server.pfx</c>. A self-signed certificate is
+        /// generated on first run; replace it with a real certificate (e.g. Let's Encrypt) for the
+        /// hostname before the server is reached from anywhere but here.
+        /// </summary>
+        public const String    CertificatePassword      = "mimir-server-certificate";
+
+        #endregion
+
+        #region The first start
+
+        /// <summary>
+        /// The login made on the first start, when there is none - with a password made up then and
+        /// shown once.
+        /// </summary>
+        public const String    FirstAccountName         = "admin";
+
+        /// <summary>
+        /// The group the first login is put into. Nothing in the virtual file system is special about
+        /// it: it is simply the group a mount of everybody's private directories would be granted to.
+        /// </summary>
+        public const String    AdminGroup               = "admins";
+
+        /// <summary>
+        /// The mount made on the first start, when there is no mounts.json: a directory everybody may
+        /// read and write, so that there is something to share right away.
+        /// </summary>
+        public const String    SharedMountPath          = "/shared";
+
+        /// <summary>
+        /// Where its files are - relative to the data directory.
+        /// </summary>
+        public const String    SharedMountDirectory     = "shared";
+
+        #endregion
+
+    }
+
+}

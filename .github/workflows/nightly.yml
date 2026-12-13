@@ -1,0 +1,97 @@
+name: Nightly against the newest Hermod, Styx and Mimir
+
+# CI asks whether the server works with the libraries this repository pins.
+# This asks whether it still works with what they are about to become: their
+# newest commit, every night. A red run here is an API that changed under the
+# server, found the night it happened, not on the day somebody advances the
+# submodules.
+#
+# Nothing is committed: the gitlinks stay where they are. A green run says
+# that advancing them is a matter of 'git submodule update --remote'.
+
+on:
+  schedule:
+    - cron: '37 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            leg: windows-latest
+          - os: ubuntu-latest
+            container: debian:13
+            leg: debian-13-container
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    steps:
+
+      - name: Allow long paths (Windows)
+        if: runner.os == 'Windows'
+        run: git config --system core.longpaths true
+
+      - name: Install prerequisites (Debian container)
+        if: runner.os == 'Linux'
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git libicu76 libssl3t64 libstdc++6 tzdata xz-utils && git config --global --add safe.directory '*'
+
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      # The only difference to CI: the libraries at the newest commit of their
+      # default branch, not at the gitlinks. Hermod and Styx call theirs
+      # master, Mimir calls its main.
+      - name: The libraries at their newest commit
+        shell: bash
+        run: |
+          set -eu
+          for entry in Hermod:master Styx:master Mimir:main; do
+              library="${entry%%:*}"
+              branch="${entry##*:}"
+              pinned="$(git -C libs/$library rev-parse --short=8 HEAD)"
+              git -C libs/$library fetch --quiet origin "$branch"
+              git -C libs/$library checkout --quiet --detach FETCH_HEAD
+              newest="$(git -C libs/$library rev-parse --short=8 HEAD)"
+              echo "$library: pinned $pinned, tested $newest"
+              echo "- **$library**: pinned \`$pinned\`, tested \`$newest\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - name: Build the frontend
+        working-directory: libs/Mimir/Frontend
+        run: npm ci && npm run typecheck && npm test && npm run build
+
+      - name: Build
+        run: dotnet build MimirCLI.slnx --configuration Release
+
+      - name: Test
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -e
+          for project in MimirCLITests/MimirCLITests.csproj libs/Mimir/MimirTests/MimirTests.csproj; do
+              name="$(basename "$project" .csproj)"
+              dotnet test "$project" --configuration Release --no-build --logger "console;verbosity=normal" --logger "trx;LogFileName=$name-${{ matrix.leg }}.trx" --results-directory artifacts
+          done
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-test-results-${{ matrix.leg }}
+          path: artifacts/*.trx

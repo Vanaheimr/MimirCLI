@@ -1,0 +1,144 @@
+/*
+ * Copyright (c) 2010-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * This file is part of Vanaheimr MimirCLI <https://www.github.com/Vanaheimr/MimirCLI>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+namespace org.GraphDefined.Vanaheimr.Mimir.CLI
+{
+
+    /// <summary>
+    /// What one start of the server runs with: the defaults of
+    /// <see cref="Configuration"/>, and whatever the switches said instead.
+    /// </summary>
+    /// <remarks>
+    /// Only what somebody plausibly wants to change for one run has a switch:
+    /// who the server is, where it listens, where its files are and how much
+    /// it says. Nothing a switch says is written anywhere.
+    /// </remarks>
+    public sealed class ServerSettings
+    {
+
+        #region Identity & port
+
+        /// <summary>The public hostname: in the URL the banner shows, and in the self-signed certificate.</summary>
+        public String     Hostname              { get; set; } = Configuration.Hostname;
+
+        /// <summary>The name the server gives itself.</summary>
+        public String     ServerName            { get; set; } = Configuration.ServerName;
+
+        /// <summary>The HTTP(S) port; 0 for one the operating system picks - in the tests.</summary>
+        public UInt16     Port                  { get; set; } = Configuration.Port;
+
+        /// <summary>"any", "localhost" or one IP address.</summary>
+        public String     ListenAddress         { get; set; } = Configuration.ListenAddress;
+
+        #endregion
+
+        #region TLS
+
+        /// <summary>Whether the server speaks TLS.</summary>
+        public Boolean    UseTLS                { get; set; } = Configuration.UseTLS;
+
+        /// <summary>
+        /// A PKCS#12 file with the server's certificate and key. Null: the
+        /// self-signed one generated into the configuration folder.
+        /// </summary>
+        public String?    CertificatePath       { get; set; }
+
+        /// <summary>The password of the certificate file.</summary>
+        public String     CertificatePassword   { get; set; } = Configuration.CertificatePassword;
+
+        #endregion
+
+        #region Folders
+
+        /// <summary>The logins, the mounts and the TLS certificate.</summary>
+        public String     ConfigDirectory       { get; set; } = DefaultFolder("config");
+
+        /// <summary>The private directories of the logins, and what relative mount directories are relative to.</summary>
+        public String     DataDirectory         { get; set; } = DefaultFolder("data");
+
+        /// <summary>
+        /// The web frontend from this directory - the webpack output, while
+        /// working on it - instead of the one built into the server.
+        /// </summary>
+        public String?    FrontendDirectory     { get; set; }
+
+        /// <summary>The logins.</summary>
+        public String     UsersFilePath
+            => Path.Combine(ConfigDirectory, "users.json");
+
+        /// <summary>The mounts.</summary>
+        public String     MountsFilePath
+            => Path.Combine(ConfigDirectory, "mounts.json");
+
+        /// <summary>The self-signed certificate of the first start.</summary>
+        public String     GeneratedCertificatePath
+            => Path.Combine(ConfigDirectory, "server.pfx");
+
+        #endregion
+
+        #region Console
+
+        /// <summary>From which level up the log is written to the console; null for none of it.</summary>
+        public LogLevel?  ConsoleLogLevel       { get; set; } = LogLevel.Info;
+
+        #endregion
+
+
+        #region (static) DefaultFolder(Name)
+
+        /// <summary>
+        /// Where a folder is when no switch says: beside the project in a
+        /// checkout of this repository, wherever the server is started from;
+        /// and in the current directory anywhere else, which is the folder a
+        /// published server is started in.
+        /// </summary>
+        /// <remarks>
+        /// A checkout is recognised by the solution file at its root, looked
+        /// for upwards from the binary and from the current directory. "dotnet
+        /// run --project MimirCLI" from the repository root and F5 in an IDE
+        /// then use the same config/ rather than one each.
+        /// </remarks>
+        /// <param name="Name">The folder's name.</param>
+        public static String DefaultFolder(String Name)
+        {
+
+            foreach (var start in new[] { AppContext.BaseDirectory, Environment.CurrentDirectory })
+            {
+
+                var directory = new DirectoryInfo(start);
+
+                while (directory is not null)
+                {
+
+                    if (File.Exists(Path.Combine(directory.FullName, "MimirCLI.slnx")))
+                        return Path.Combine(directory.FullName, "MimirCLI", Name);
+
+                    directory = directory.Parent;
+
+                }
+
+            }
+
+            return Path.Combine(Environment.CurrentDirectory, Name);
+
+        }
+
+        #endregion
+
+    }
+
+}

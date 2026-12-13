@@ -1,0 +1,220 @@
+/*
+ * Copyright (c) 2010-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * This file is part of Vanaheimr MimirCLI <https://www.github.com/Vanaheimr/MimirCLI>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#region Usings
+
+using System.Net;
+using System.Text.Json;
+
+#endregion
+
+namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
+{
+
+    /// <summary>
+    /// A server as the program starts it: what the first start makes, what a
+    /// second start finds, HTTPS with the certificate it made, the banner and
+    /// the commands of the prompt.
+    /// </summary>
+    [TestFixture]
+    public class MimirInstanceTests
+    {
+
+        private String directory = null!;
+
+        [SetUp]
+        public void CreateDirectory()
+        {
+            directory = Path.Combine(Path.GetTempPath(), "mimircli-tests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+        }
+
+        [TearDown]
+        public void RemoveDirectory()
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+
+        private ServerSettings Settings(Boolean UseTLS = true)
+
+            => new () {
+                   ConfigDirectory  = Path.Combine(directory, "config"),
+                   DataDirectory    = Path.Combine(directory, "data"),
+                   ListenAddress    = "localhost",
+                   Port             = 0,
+                   UseTLS           = UseTLS,
+                   ConsoleLogLevel  = null
+               };
+
+        private static MimirInstance New(ServerSettings Settings)
+            => new (Settings, new CLILogger(null));
+
+
+        [Test]
+        public async Task FirstStart_MakesWhatItNeeds_AndSaysSoOnce()
+        {
+
+            var settings = Settings();
+
+            String password;
+
+            await using (var first = New(settings))
+            {
+
+                Assert.That(first.FirstAccountPassword, Is.Not.Null);
+                password = first.FirstAccountPassword!;
+
+                Assert.That(first.Accounts.Authenticate(Configuration.FirstAccountName, password)?.IsIn(Configuration.AdminGroup), Is.True);
+                Assert.That(first.Mounts.Find(VirtualPath.Parse(Configuration.SharedMountPath)), Is.Not.Null);
+                Assert.That(first.CertificateSelfSigned, Is.True);
+                Assert.That(first.Generated, Has.Count.EqualTo(3));
+
+                Assert.That(File.Exists(settings.UsersFilePath),             Is.True);
+                Assert.That(File.Exists(settings.MountsFilePath),            Is.True);
+                Assert.That(File.Exists(settings.GeneratedCertificatePath),  Is.True);
+                Assert.That(Directory.Exists(Path.Combine(settings.DataDirectory, Configuration.SharedMountDirectory)), Is.True);
+
+                var banner = String.Join("\n", Banner.Lines(first));
+
+                Assert.That(banner, Does.Contain(password));
+                Assert.That(Banner.Lines(first, AtStart: false), Has.None.Contains(password));
+
+            }
+
+            await using (var second = New(settings))
+            {
+
+                Assert.That(second.FirstAccountPassword,  Is.Null);
+                Assert.That(second.Generated,             Is.Empty);
+                Assert.That(second.Accounts.Authenticate(Configuration.FirstAccountName, password), Is.Not.Null);
+
+            }
+
+        }
+
+        [Test]
+        public async Task ARemovedSharedMount_StaysRemoved()
+        {
+
+            var settings = Settings(UseTLS: false);
+
+            await using (var first = New(settings))
+                first.Mounts.Remove(VirtualPath.Parse(Configuration.SharedMountPath));
+
+            await using var second = New(settings);
+
+            Assert.That(second.Mounts.All, Is.Empty);
+
+        }
+
+        [Test]
+        public async Task Server_AnswersOverHTTPS()
+        {
+
+            await using var instance = New(Settings());
+            await instance.Start();
+
+            Assert.That(instance.Server!.UsesTLS, Is.True);
+
+            using var handler = new HttpClientHandler {
+                                    // The certificate the first start made for localhost: trusted by nobody, but it has to be this one.
+                                    ServerCertificateCustomValidationCallback = (_, certificate, _, _) => certificate?.Thumbprint == instance.Certificate!.Thumbprint
+                                };
+
+            using var client  = new HttpClient(handler) { BaseAddress = new Uri($"https://localhost:{instance.Server.Port}/") };
+
+            using var status  = await client.GetAsync("api/v1/status");
+
+            Assert.That(status.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            using var json    = JsonDocument.Parse(await status.Content.ReadAsStringAsync());
+
+            Assert.That(json.RootElement.GetProperty("service").GetString(), Is.EqualTo(Configuration.ServerName));
+
+            using var index   = await client.GetAsync("/");
+
+            Assert.That(index.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(index.Headers.Contains("Strict-Transport-Security"), Is.True);
+
+        }
+
+        [Test]
+        public async Task Banner_KeepsTo80Columns_WhereItCan()
+        {
+
+            await using var instance = New(Settings());
+            await instance.Start();
+
+            var lines = Banner.Lines(instance);
+
+            // Paths are as long as they are; everything else is wrapped.
+            Assert.That(lines.Where(line => line.Length > Usage.Width && !line.Contains(directory)), Is.Empty);
+            Assert.That(lines.Any(line => line.Contains("Read this")), Is.True);
+
+        }
+
+        [Test]
+        public async Task Commands_ChangeLoginsAndMounts()
+        {
+
+            await using var instance = New(Settings(UseTLS: false));
+
+            var cli = new MimirCLI(instance);
+
+            async Task<String> Run(params String[] Words)
+            {
+                org.GraphDefined.Vanaheimr.CLI.ICLICommand runner = Words[0] switch {
+                    UserCommand.CommandName   => new UserCommand  (cli),
+                    MountCommand.CommandName  => new MountCommand (cli),
+                    LsCommand.CommandName     => new LsCommand    (cli),
+                    LogCommand.CommandName    => new LogCommand   (cli),
+                    _                         => new StatusCommand(cli)
+                };
+                return String.Join("\n", await runner.Execute(Words, CancellationToken.None));
+            }
+
+            Assert.That(await Run("user", "add", "alice", "alices-password"), Does.Contain("'alice'"));
+            Assert.That(instance.Accounts.Authenticate("alice", "alices-password"), Is.Not.Null);
+
+            Assert.That(await Run("user", "add", "Bad Name"), Does.Not.Contain("password"));
+            Assert.That(await Run("user", "groups", "alice", "family"), Does.Contain("@family"));
+
+            var team = Path.Combine(directory, "team");
+            Directory.CreateDirectory(team);
+
+            Assert.That(await Run("mount", "add",   "/team", team),                Does.Contain("for nobody yet"));
+            Assert.That(await Run("ls", "alice"),                                  Does.Not.Contain("team"));
+            Assert.That(await Run("mount", "grant", "/team", "@family", "rw"),     Does.Contain("@family:rw"));
+            Assert.That(await Run("ls", "alice"),                                  Does.Contain("team/"));
+            Assert.That(await Run("mount", "grant", "/team", "@family", "maybe"),  Does.Contain("no access"));
+            Assert.That(await Run("mount", "add",   "/home/x", team),              Does.Contain("home"));
+
+            Assert.That(new MountTable(instance.Settings.MountsFilePath).Find(VirtualPath.Parse("/team"))!.Grants.Single().ToString(), Is.EqualTo("@family:rw"));
+
+            Assert.That(await Run("log", "debug"), Does.Contain("debug"));
+            Assert.That(instance.Logger.MinimumLevel, Is.EqualTo(LogLevel.Debug));
+            instance.Logger.MinimumLevel = null;
+
+            Assert.That(await Run("user", "remove", "alice"), Does.Contain("Removed"));
+            Assert.That(await Run("ls", "alice"),             Does.Contain("no login"));
+
+        }
+
+    }
+
+}

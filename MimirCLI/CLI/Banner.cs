@@ -1,0 +1,207 @@
+/*
+ * Copyright (c) 2010-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * This file is part of Vanaheimr MimirCLI <https://www.github.com/Vanaheimr/MimirCLI>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+#region Usings
+
+using System.Security.Cryptography.X509Certificates;
+
+#endregion
+
+namespace org.GraphDefined.Vanaheimr.Mimir.CLI
+{
+
+    /// <summary>
+    /// What somebody who just started the server needs to know: where it
+    /// answers, what it was built from, where its files are, who may sign in
+    /// and what is shared with whom - and, in a box, what has to be done
+    /// before it is let near the Internet.
+    /// </summary>
+    /// <remarks>
+    /// The same lines 'config' prints at the prompt, so that what scrolled away
+    /// can be had back without a restart.
+    /// </remarks>
+    public static class Banner
+    {
+
+        #region Data
+
+        /// <summary>
+        /// Where the values begin.
+        /// </summary>
+        public const Int32 Column = 19;
+
+        #endregion
+
+
+        #region Lines(Server, AtStart = true)
+
+        /// <summary>
+        /// The banner, line by line, beginning and ending with an empty one.
+        /// </summary>
+        /// <param name="Server">The started server.</param>
+        /// <param name="AtStart">Whether this is the banner at the start, which alone says what the first start generated - the password of its login among it, which is shown once.</param>
+        public static IReadOnlyList<String> Lines(MimirInstance  Server,
+                                                  Boolean        AtStart   = true)
+        {
+
+            var settings  = Server.Settings;
+            var lines     = new List<String> { "" };
+
+            void Add(String Label, String Value)
+            {
+
+                var said = Value.Split('\n');
+
+                lines.Add($"  {Label}".PadRight(Column) + said[0]);
+
+                foreach (var more in said.Skip(1))
+                    lines.Add(new String(' ', Column) + more);
+
+            }
+
+            Add("web",             $"{Server.URL} - listening on {settings.ListenAddress}, port {Server.Server?.Port ?? settings.Port}");
+            Add("frontend",        settings.FrontendDirectory is String frontend
+                                       ? $"{frontend} (--frontend)"
+                                       : "built in - libs/Mimir/Frontend, as it was when this was built");
+            Add("built from",      String.Join("\n", MimirInstance.BuiltFrom()));
+
+            Add("configuration",   settings.ConfigDirectory);
+            Add("data",            $"{settings.DataDirectory} - the private directories in {Server.FileSystem.HomesDirectory}");
+            Add("logins",          Server.Accounts.Count == 1
+                                       ? $"1 in {settings.UsersFilePath}"
+                                       : $"{Server.Accounts.Count} in {settings.UsersFilePath}");
+
+            Add("mounts",          Server.Mounts.All.Count == 0
+                                       ? "none - 'mount add <path> <directory>' shares a directory"
+                                       : String.Join("\n", Server.Mounts.All.Select(mount => Describe(Server, mount))));
+
+            Add("TLS certificate", Server.Certificate is { } certificate
+                                       ? $"{certificate.GetNameInfo(X509NameType.SimpleName, false)}" +
+                                         $"{(Server.CertificateSelfSigned ? ", self-signed" : "")}, " +
+                                         $"valid until {certificate.NotAfter:yyyy-MM-dd}"
+                                       : "none - plain HTTP (--no-tls)");
+
+            Add("console log",     $"from {CLILogger.Name(Server.Logger.MinimumLevel)} up - 'log' changes it");
+
+            lines.AddRange(Box(Server, AtStart));
+
+            lines.Add("");
+
+            return lines;
+
+        }
+
+        #endregion
+
+        #region Describe(Server, Mount)
+
+        /// <summary>
+        /// A mount in one line: where it is shown, where its files are, who
+        /// may do what - and whether its directory is there at all.
+        /// </summary>
+        public static String Describe(MimirInstance  Server,
+                                      Mount          Mount)
+        {
+
+            var directory  = Server.FileSystem.ResolveDirectory(Mount.Directory);
+            var grants     = Mount.Grants.Count > 0
+                                 ? String.Join(", ", Mount.Grants.Select(grant => grant.ToString()))
+                                 : "nobody";
+
+            return $"{Mount.Path} -> {directory} ({grants})" +
+                   (Directory.Exists(directory) ? "" : "  <- NOT THERE");
+
+        }
+
+        #endregion
+
+        #region (private static) Box(Server, AtStart)
+
+        /// <summary>
+        /// What has to be done before the server is let near the Internet, in a
+        /// box; nothing where there is nothing to do.
+        /// </summary>
+        private static IEnumerable<String> Box(MimirInstance  Server,
+                                               Boolean        AtStart)
+        {
+
+            var said      = new List<String>();
+            var settings  = Server.Settings;
+
+            if (AtStart && Server.Generated.Count > 0)
+            {
+                said.Add("First start - generated:");
+                said.AddRange(Server.Generated.Select(what => $"  {what}"));
+            }
+
+            if (AtStart && Server.FirstAccountPassword is String password)
+            {
+                said.Add($"There was no login, so one was made up for you, shown this once:");
+                said.Add($"  login '{Configuration.FirstAccountName}', password '{password}'");
+                said.Add($"  'user passwd {Configuration.FirstAccountName}' changes it, 'user add <name>' adds another.");
+            }
+
+            foreach (var mount in Server.Mounts.All)
+            {
+
+                var directory = Server.FileSystem.ResolveDirectory(mount.Directory);
+
+                if (!Directory.Exists(directory))
+                    said.Add($"The mount {mount.Path} has no directory: {directory} is not there. Logins see it, " +
+                              "and are told it is unavailable - a disk to mount?");
+
+            }
+
+            if (Server.Certificate is null && settings.ListenAddress != "localhost")
+                said.Add("Plain HTTP on every address: passwords cross the network in the clear. Only behind a reverse " +
+                         "proxy that speaks TLS for this server, or '--listen localhost'.");
+
+            if (Server.CertificateSelfSigned && settings.Hostname != "localhost")
+                said.Add($"The TLS certificate is self-signed: replace {Server.CertificatePath} with a real one " +
+                         $"for {settings.Hostname}, or give --certificate <file.pfx>.");
+
+            if (Server.Certificate is { } certificate && !certificate.MatchesHostname(settings.Hostname))
+                said.Add($"The TLS certificate is not for '{settings.Hostname}': " +
+                         $"{certificate.GetNameInfo(X509NameType.SimpleName, false)}.");
+
+            if (said.Count == 0)
+                yield break;
+
+            yield return "";
+            yield return "  ┌─ Read this " + new String('─', 65);
+
+            // A line that begins indented is part of the one before it, and
+            // stays as far in when it is broken.
+            foreach (var line in said)
+            {
+
+                var indent = new String(' ', line.Length - line.TrimStart(' ').Length);
+
+                foreach (var wrapped in Usage.Wrap(line, $"  │ {indent}", $"  │   {indent}"))
+                    yield return wrapped;
+
+            }
+
+            yield return "  └" + new String('─', 77);
+
+        }
+
+        #endregion
+
+    }
+
+}

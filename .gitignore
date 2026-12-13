@@ -1,0 +1,22 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+artifacts/
+TestResults/
+*.user
+*.suo
+.vs/
+.idea/
+
+# Frontend dependencies (the frontend itself lives in libs/Mimir)
+node_modules/
+
+# What a running server writes beside the project: the files it serves, and
+# the parts of its configuration that are secrets - the logins' password
+# hashes and the private key of the TLS certificate. mounts.json stays: it is
+# paths and names, and worth having in git. See MimirCLI/config/README.md.
+MimirCLI/data/
+MimirCLI/config/users.json
+MimirCLI/config/server.pfx

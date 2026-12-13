@@ -1,0 +1,209 @@
+/*
+ * Copyright (c) 2010-2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * This file is part of Vanaheimr MimirCLI <https://www.github.com/Vanaheimr/MimirCLI>
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+namespace org.GraphDefined.Vanaheimr.Mimir.CLI
+{
+
+    /// <summary>
+    /// What -h says, and the 80 columns everything the program says before
+    /// its prompt is kept to.
+    /// </summary>
+    public static class Usage
+    {
+
+        #region Data
+
+        /// <summary>
+        /// How wide a line may be.
+        /// </summary>
+        public const Int32 Width       = 80;
+
+        /// <summary>
+        /// Where the explanation of a switch begins.
+        /// </summary>
+        public const Int32 TextColumn  = 26;
+
+        private static readonly String[] synopsis = [
+            "[--hostname <name>]", "[--name <server name>]",
+            "[--port <number>]", "[--listen <address>]",
+            "[--certificate <file.pfx>]", "[--certificate-password <pw>]", "[--no-tls]",
+            "[--config <dir>]", "[--data <dir>]", "[--frontend <dir>]",
+            "[--verbose | --quiet | --log-level <level>]", "[--version]"
+        ];
+
+        #endregion
+
+
+        #region Lines()
+
+        /// <summary>
+        /// Everything -h prints, line by line.
+        /// </summary>
+        public static IEnumerable<String> Lines()
+        {
+
+            foreach (var line in WrapItems(synopsis, "Usage: MimirCLI ", new String(' ', 16)))
+                yield return line;
+
+            yield return "";
+            yield return "A file server: the private directory of every login, and the directories";
+            yield return "of the server it shares with them, in the browser. Every default is in";
+            yield return "Configuration.cs; a switch changes one for this start only.";
+            yield return "";
+
+            yield return "Who it is:";
+            foreach (var line in Switch("--hostname <name>",             $"the public hostname - in the URL the banner shows and in the self-signed " +
+                                                                          $"certificate of the first start (default: {Configuration.Hostname})")) yield return line;
+            foreach (var line in Switch("--name <server name>",          $"what the server calls itself in the browser (default: {Configuration.ServerName})")) yield return line;
+            yield return "";
+
+            yield return "Where it listens:";
+            foreach (var line in Switch("--port <number>",               $"the HTTPS port (default: {Configuration.Port}; on the Internet: 443)")) yield return line;
+            foreach (var line in Switch("--listen <address>",             "'any' for every IPv4 and IPv6 address, 'localhost' for this machine only, " +
+                                                                         $"or one address (default: {Configuration.ListenAddress})")) yield return line;
+            yield return "";
+
+            yield return "TLS:";
+            foreach (var line in Switch("--certificate <file.pfx>",       "the server's certificate and key as PKCS#12, instead of the self-signed " +
+                                                                          "one generated into the configuration folder on the first start")) yield return line;
+            foreach (var line in Switch("--certificate-password <pw>",    "the password of that file (default: Configuration.CertificatePassword)")) yield return line;
+            foreach (var line in Switch("--no-tls",                       "plain HTTP - only behind a reverse proxy that speaks TLS for this server")) yield return line;
+            yield return "";
+
+            yield return "Files:";
+            foreach (var line in Switch("--config <dir>",                 "the logins (users.json), the mounts (mounts.json) and the TLS certificate " +
+                                                                         $"(default: {Shorter(ServerSettings.DefaultFolder("config"))})")) yield return line;
+            foreach (var line in Switch("--data <dir>",                   "the private directories of the logins, and what relative mount directories " +
+                                                                         $"are relative to (default: {Shorter(ServerSettings.DefaultFolder("data"))})")) yield return line;
+            foreach (var line in Switch("--frontend <dir>",               "serve the web frontend from this directory - the webpack output of " +
+                                                                          "'npm run watch' in libs/Mimir/Frontend - instead of the built-in one")) yield return line;
+            yield return "";
+
+            yield return "The console:";
+            foreach (var line in Switch("--verbose",                      "show the log from debug up")) yield return line;
+            foreach (var line in Switch("--quiet",                        "show warnings and errors only")) yield return line;
+            foreach (var line in Switch("--log-level <level>",           $"one of {String.Join(", ", CLILogger.Levels)} (default: info); 'log' at the " +
+                                                                          "prompt changes it while the server runs")) yield return line;
+            foreach (var line in Switch("--version",                      "what this was built from, and nothing else")) yield return line;
+            foreach (var line in Switch("-h, --help",                     "this")) yield return line;
+            yield return "";
+
+            yield return "Once it runs, 'help' at its prompt lists what it can be asked - logins,";
+            yield return "mounts, who may see what - and Tab completes it.";
+
+        }
+
+        #endregion
+
+        #region Switch(Name, Text)
+
+        /// <summary>
+        /// One switch with its explanation: beside it where there is room, and
+        /// on the lines below where there is none.
+        /// </summary>
+        public static IEnumerable<String> Switch(String Name, String Text)
+        {
+
+            var indent = new String(' ', TextColumn);
+            var first  = $"  {Name}";
+
+            if (first.Length + 2 <= TextColumn)
+                return Wrap(Text, first.PadRight(TextColumn), indent);
+
+            return [ first, .. Wrap(Text, indent, indent) ];
+
+        }
+
+        #endregion
+
+        #region Wrap(Text, First, Rest) / WrapItems(Items, First, Rest)
+
+        /// <summary>
+        /// A text broken between its words into lines of at most <see cref="Width"/>
+        /// columns, the first beginning with the one prefix and the rest with the other.
+        /// </summary>
+        public static IEnumerable<String> Wrap(String Text, String First, String Rest)
+
+            => WrapItems(Text.Split(' ', StringSplitOptions.RemoveEmptyEntries), First, Rest);
+
+        /// <summary>
+        /// Items broken into lines of at most <see cref="Width"/> columns,
+        /// never inside one - an item too long for a line has one to itself.
+        /// </summary>
+        public static IEnumerable<String> WrapItems(IEnumerable<String> Items, String First, String Rest)
+        {
+
+            var line   = First;
+            var empty  = true;
+
+            foreach (var item in Items)
+            {
+
+                if (!empty && line.Length + 1 + item.Length > Width)
+                {
+                    yield return line;
+                    line   = Rest;
+                    empty  = true;
+                }
+
+                line   += empty ? item : " " + item;
+                empty   = false;
+
+            }
+
+            yield return line;
+
+        }
+
+        #endregion
+
+        #region Say(Writer, Text)
+
+        /// <summary>
+        /// A sentence on the console, kept to 80 columns.
+        /// </summary>
+        public static void Say(TextWriter Writer, String Text)
+        {
+            foreach (var line in Wrap(Text, "", ""))
+                Writer.WriteLine(line);
+        }
+
+        #endregion
+
+
+        #region (private static) Shorter(Path)
+
+        /// <summary>
+        /// A default folder as -h shows it: relative to where the program was
+        /// started from, where it is below that.
+        /// </summary>
+        private static String Shorter(String Path)
+        {
+
+            var relative = System.IO.Path.GetRelativePath(Environment.CurrentDirectory, Path);
+
+            return relative.StartsWith("..") || System.IO.Path.IsPathRooted(relative)
+                       ? Path
+                       : relative;
+
+        }
+
+        #endregion
+
+    }
+
+}

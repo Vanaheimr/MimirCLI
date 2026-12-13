@@ -246,6 +246,71 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
 
         }
 
+        [Test]
+        public async Task SharedLinks_AreMade_Used_AndTakenBack()
+        {
+
+            await using var instance = New(Settings(UseTLS: false));
+            await instance.Start();
+
+            instance.Accounts.Add("alice", "alices-password");
+            instance.Accounts.Add("bob",   "bobs-password");
+
+            var shared = Path.Combine(instance.Settings.DataDirectory, Configuration.SharedMountDirectory);
+            File.WriteAllText(Path.Combine(shared, "plan.txt"), "the plan");
+
+            var cli = new MimirCLI(instance);
+
+            async Task<String> Run(params String[] Words)
+            {
+                org.GraphDefined.Vanaheimr.CLI.ICLICommand runner = Words[0] switch {
+                    ShareCommand.CommandName  => new ShareCommand (cli),
+                    UserCommand.CommandName   => new UserCommand  (cli),
+                    _                         => new StatusCommand(cli)
+                };
+                return String.Join("\n", await runner.Execute(Words, CancellationToken.None));
+            }
+
+            Assert.That(await Run("share"),                                        Does.Contain("No shared links"));
+            Assert.That(await Run("share", "add", "nobody", "/shared/plan.txt"),   Does.Contain("no login 'nobody'"));
+            Assert.That(await Run("share", "add", "alice", "/",  "3"),             Does.Contain("may not share"));
+            Assert.That(await Run("share", "add", "alice", "/shared/plan.txt", "soon"), Does.Contain("no number of days"));
+            Assert.That(await Run("share", "add", "alice", "/shared/no-such.txt"), Does.Contain("cannot share"));
+
+            var made  = await Run("share", "add", "alice", "/shared/plan.txt");
+            var link  = made.Split('\n')[0];
+
+            Assert.That(link,  Does.StartWith($"{instance.URL}s/"));
+            Assert.That(made,  Does.Contain("shown this once"));
+
+            var share = instance.Shares.All.Single();
+
+            Assert.That(share.Expires, Is.EqualTo(DateTimeOffset.UtcNow.AddDays(7)).Within(TimeSpan.FromMinutes(1)), "7 days unless told otherwise");
+            Assert.That(File.ReadAllText(instance.Settings.SharesFilePath), Does.Not.Contain(link[(link.LastIndexOf('/') + 1)..]));
+
+            using (var client = new HttpClient { BaseAddress = new Uri(instance.URL) })
+            {
+                var token = link[(link.LastIndexOf('/') + 1)..];
+                Assert.That(await client.GetStringAsync($"api/v1/shared/{token}/files"), Is.EqualTo("the plan"));
+            }
+
+            var list = await Run("share", "list");
+
+            Assert.That(list, Does.Contain(share.Id));
+            Assert.That(list, Does.Contain("/shared/plan.txt"));
+            Assert.That(await Run("status"), Does.Contain("1 shared link(s)"));
+
+            Assert.That(await Run("share", "add", "bob", "/shared/plan.txt", "never", "a-password"), Does.Contain("until it is taken back, with the password"));
+            Assert.That(instance.Shares.Of("bob").Single().HasPassword, Is.True);
+
+            Assert.That(await Run("share", "remove", share.Id),  Does.Contain("works no more"));
+            Assert.That(await Run("share", "remove", share.Id),  Does.Contain("no shared link"));
+
+            Assert.That(await Run("user", "remove", "bob"),      Does.Contain("its 1 shared link(s)"));
+            Assert.That(instance.Shares.All,                     Is.Empty);
+
+        }
+
     }
 
 }

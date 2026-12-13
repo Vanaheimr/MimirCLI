@@ -113,6 +113,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// <summary>The logins' SSH keys - kept with SSH off as well.</summary>
         public SshKeys                SSHKeys                   { get; }
 
+        /// <summary>The links for people without a login.</summary>
+        public Shares                 Shares                    { get; }
+
         /// <summary>The server, once it is started.</summary>
         public MimirServer?           Server                    { get; private set; }
 
@@ -146,6 +149,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             this.Settings  = Settings;
             this.Logger    = Logger;
             this.SSHKeys   = new SshKeys(Settings.SSHKeysDirectory);
+            this.Shares    = new Shares(Settings.SharesFilePath);
 
             Directory.CreateDirectory(Settings.ConfigDirectory);
             Directory.CreateDirectory(Settings.DataDirectory);
@@ -271,7 +275,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                                  Certificate        = Certificate,
                                                  FrontendDirectory  = Settings.FrontendDirectory,
                                                  ServerName         = Settings.ServerName,
-                                                 Logger             = Logger
+                                                 Logger             = Logger,
+                                                 Shares             = Shares
                                              });
 
             StartedAt = DateTimeOffset.UtcNow;

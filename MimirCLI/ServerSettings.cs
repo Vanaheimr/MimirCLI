@@ -100,6 +100,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         public String     MountsFilePath
             => Path.Combine(ConfigDirectory, "mounts.json");
 
+        /// <summary>The links for people without a login - as hashes of their tokens.</summary>
+        public String     SharesFilePath
+            => Path.Combine(ConfigDirectory, "shares.json");
+
         /// <summary>The self-signed certificate of the first start.</summary>
         public String     GeneratedCertificatePath
             => Path.Combine(ConfigDirectory, "server.pfx");

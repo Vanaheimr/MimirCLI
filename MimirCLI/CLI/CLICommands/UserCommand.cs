@@ -247,11 +247,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                         if (!accounts.Remove(login))
                             return [ $"There is no login '{login}'." ];
 
-                        var keys = cli.Server.SSHKeys.RemoveAll(login);
+                        var keys    = cli.Server.SSHKeys.RemoveAll(login);
+                        var shares  = cli.Server.Shares.RemoveAll(login);
+                        var also    = (keys > 0 ? $", its {keys} SSH key(s)" : "") + (shares > 0 ? $", its {shares} shared link(s)" : "");
 
-                        cli.Server.Logger.Log(LogLevel.Info, $"{cli.Who} removed the login '{login}'{(keys > 0 ? $" and its {keys} SSH key(s)" : "")}.");
+                        cli.Server.Logger.Log(LogLevel.Info, $"{cli.Who} removed the login '{login}'{also}.");
 
-                        return [ $"Removed '{login}'{(keys > 0 ? $" and its {keys} SSH key(s)" : "")}, and signed it out everywhere. " +
+                        return [ $"Removed '{login}'{also}, and signed it out everywhere. " +
                                  $"Its private directory stays on the disk: {Path.Combine(cli.Server.FileSystem.HomesDirectory ?? "", login)}" ];
 
                     }

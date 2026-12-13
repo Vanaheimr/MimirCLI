@@ -14,13 +14,13 @@ CLIs: defaults in code ([`Configuration.cs`](MimirCLI/Configuration.cs)),
 switches for one start, a banner that says what matters, and a command line
 with Tab completion while the server runs.
 
-> **Status: phases 1 to 5 of the work plan.** The server keeps logins, mounts
+> **Status: phases 1 to 6 of the work plan.** The server keeps logins, mounts
 > and the virtual file system, speaks its HTTP API over HTTPS — see [the
 > API](libs/Mimir/README.md#the-http-api) — and has a file browser for it:
 > signing in, folders, uploads by drag and drop with progress, previews,
-> renaming, deleting. Its command line is served over SSH as well, and it
-> runs as a systemd service. Share links come next, then WebDAV, SFTP and
-> sync. Not for the Internet yet.
+> renaming, deleting, and links for people without a login. Its command line
+> is served over SSH as well, and it runs as a systemd service. WebDAV, SFTP
+> and sync come next. Not for the Internet yet.
 
 ## Run it
 
@@ -73,6 +73,16 @@ curl.exe -k -u admin:<pw> https://localhost:8443/api/v1/list/shared
 curl.exe -k -u admin:<pw> -o notes.txt https://localhost:8443/api/v1/files/shared/notes.txt
 ```
 
+## Links for people without a login
+
+The share button beside a file or folder makes a link that anybody who has it
+opens without a login — to look and download, never to change — for 7 days,
+1, 30 or until taken back, with a password if you like. The link is shown
+once; **Shared links** at the top lists yours and takes them back. At the
+prompt, `share add alice /shared/plan.pdf` makes one for alice. A link only
+ever gives away what its login may still change: see
+[the rules](libs/Mimir/README.md#links-for-people-without-a-login).
+
 ## The command line over SSH
 
 The same command line is served over SSH, on the loopback, port 8022 — the way
@@ -109,12 +119,13 @@ journal. See [docs/systemd.md](docs/systemd.md).
 
 | Command | What it does |
 |---------|--------------|
-| `status` | since when it runs, where it answers, its logins, mounts and sessions |
+| `status` | since when it runs, where it answers, its logins, mounts, sessions and shared links |
 | `config` | the banner once more |
-| `user list` / `add <login> [<pw>]` / `passwd <login> [<pw>]` / `groups <login> [<group>…]` / `remove <login>` | the logins; without a password one is made up and shown once |
+| `user list` / `add <login> [<pw>]` / `passwd <login> [<pw>]` / `groups <login> [<group>…]` / `remove <login>` | the logins; without a password one is made up and shown once; `remove` takes their SSH keys and links along |
 | `user keys <login>` / `keys <login> add <public key>` / `keys <login> remove <fingerprint>` | a login's SSH keys |
 | `mount list` / `add <path> <dir>` / `remove <path>` / `grant <path> <login\|@group\|*> r\|rw\|none` | the shared directories and who may read or write them |
 | `ls <login> [<path>]` | what a login sees in the virtual file system |
+| `share list` / `add <login> <path> [<days>\|never] [<pw>]` / `remove <id>` | the links for people without a login; `add` makes one of the login's, for 7 days unless told otherwise, and shows it once |
 | `sessions list` / `end <login>` | the browsers signed in and the sessions over SSH, and signing a login out of all of them |
 | `who` | who is at the command line over SSH, and which session is yours |
 | `log [debug\|info\|warning\|error\|off]` | how much of the log the console — or this SSH session — shows |

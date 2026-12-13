@@ -1,4 +1,4 @@
-# `config/` — logins, mounts, certificate, SSH keys
+# `config/` — logins, mounts, links, certificate, SSH keys
 
 What the server reads at every start. A first start that finds a file missing
 makes it, and the banner says what it made.
@@ -7,6 +7,7 @@ makes it, and the banner says what it made.
 |------|------------|---------|
 | `users.json` | The logins: name, groups, and the password as a PBKDF2-SHA256 hash (PHC string, 600 000 iterations). The first start makes the login `admin` in the group `admins`, with a password it shows **once**. `user` at the prompt changes this file. | no — ignored |
 | `mounts.json` | The directories of the server that are shared, where each appears in the virtual file system, and who may read (`r`) or write (`rw`) it: a login by name, a group as `@group`, everybody as `*`. The first start makes `/shared` → `data/shared` for everybody to read and write. `mount` at the prompt changes this file. | yes — paths and names only |
+| `shares.json` | The links for people without a login: whose, of what, until when, the password as PBKDF2 hash — and of the link itself only the SHA-256 of its token, so this file gives no link away. Made with the first link; the share button, `share` at the prompt and `user remove` change it. | no — ignored |
 | `ssh/ssh_host_ed25519_key` | The SSH host key, made by the first start that serves SSH. Clients remember it: a new one makes the server another machine to them. | no — ignored |
 | `ssh/authorized/<login>` | A login's SSH keys, one per line as OpenSSH's authorized_keys has them. `user keys` at the prompt and `--authorize-ssh-key` write it; read again at every sign-in, so a key added by hand counts at once. | no — ignored |
 | `first-start.txt` | Under systemd only, where the state directory is not given: the password the first start made up, instead of the journal. Read it once, then delete it. | no — ignored |

@@ -14,12 +14,12 @@ CLIs: defaults in code ([`Configuration.cs`](MimirCLI/Configuration.cs)),
 switches for one start, a banner that says what matters, and a command line
 with Tab completion while the server runs.
 
-> **Status: phases 1 to 3 of the work plan.** The server keeps logins, mounts
-> and the virtual file system, and speaks its HTTP API over HTTPS: signing
-> in, listing, downloading with ranges, uploading, folders, removing, moving —
-> see [the API](libs/Mimir/README.md#the-http-api). The file browser in the
-> web frontend comes next, then share links, WebDAV, SFTP/FISH and sync. Not
-> for the Internet yet.
+> **Status: phases 1 to 4 of the work plan.** The server keeps logins, mounts
+> and the virtual file system, speaks its HTTP API over HTTPS — see [the
+> API](libs/Mimir/README.md#the-http-api) — and has a file browser for it:
+> signing in, folders, uploads by drag and drop with progress, previews,
+> renaming, deleting. Share links come next, then WebDAV, SFTP/FISH and
+> sync. Not for the Internet yet.
 
 ## Run it
 
@@ -52,9 +52,10 @@ made in): hostname, port, listen address, certificate, the
 configuration and data directories, `--frontend <dir>` to serve the frontend
 from `npm run watch` instead of the built-in one, and the console log level.
 
-Until the file browser is there, curl speaks the API — `curl.exe`, because in
-Windows PowerShell 5.1 `curl` is `Invoke-WebRequest`. `-k` accepts the
-self-signed certificate; `<pw>` is the password the first start showed:
+Sign in there with `admin` and the password the first start showed (`<pw>`
+below). From a
+script, curl speaks the same API — `curl.exe`, because in Windows PowerShell
+5.1 `curl` is `Invoke-WebRequest`; `-k` accepts the self-signed certificate:
 
 ```powershell
 curl.exe -k -u admin:<pw> -T notes.txt https://localhost:8443/api/v1/files/shared/notes.txt

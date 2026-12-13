@@ -1,4 +1,4 @@
-name: Nightly against the newest Hermod, Styx and Mimir
+name: Nightly
 
 # CI asks whether the server works with the libraries this repository pins.
 # This asks whether it still works with what they are about to become: their

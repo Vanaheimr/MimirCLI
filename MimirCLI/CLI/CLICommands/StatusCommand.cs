@@ -66,7 +66,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 $"{server.Accounts.Count} login(s), {server.Mounts.All.Count} mount(s)" +
                     (missing.Length > 0
                          ? $" - without their directory: {String.Join(", ", missing.Select(mount => mount.Path))}"
-                         : "")
+                         : ""),
+                $"{server.Server?.Sessions.All.Count ?? 0} browser session(s) - 'sessions' lists them",
+                server.SSH is MimirSshServer ssh
+                    ? $"{ssh.Sessions.Count} session(s) over SSH, port {ssh.Port} - 'who' lists them"
+                    : "SSH off (--no-ssh)"
             ]);
 
         }
@@ -77,7 +81,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
         public override String Help()
 
-            => $"{CommandName} - since when the server runs, where it answers, its logins and mounts";
+            => $"{CommandName} - since when the server runs, where it answers, its logins, mounts and sessions";
 
         #endregion
 

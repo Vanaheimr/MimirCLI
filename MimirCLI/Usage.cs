@@ -40,9 +40,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         private static readonly String[] synopsis = [
             "[--hostname <name>]", "[--name <server name>]",
             "[--port <number>]", "[--listen <address>]",
+            "[--ssh-port <number>]", "[--ssh-listen <address>]", "[--no-ssh]",
+            "[--authorize-ssh-key <login>=<file.pub>]",
             "[--certificate <file.pfx>]", "[--certificate-password <pw>]", "[--no-tls]",
             "[--config <dir>]", "[--data <dir>]", "[--frontend <dir>]",
-            "[--verbose | --quiet | --log-level <level>]", "[--version]"
+            "[--verbose | --quiet | --log-level <level>]", "[--systemd-unit]", "[--version]"
         ];
 
         #endregion
@@ -72,9 +74,20 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             yield return "";
 
             yield return "Where it listens:";
-            foreach (var line in Switch("--port <number>",               $"the HTTPS port (default: {Configuration.Port}; on the Internet: 443)")) yield return line;
+            foreach (var line in Switch("--port <number>",               $"the HTTPS port (default: {Configuration.Port}; on the Internet: 443; " +
+                                                                          "0 for one the system picks, which the banner shows)")) yield return line;
             foreach (var line in Switch("--listen <address>",             "'any' for every IPv4 and IPv6 address, 'localhost' for this machine only, " +
                                                                          $"or one address (default: {Configuration.ListenAddress})")) yield return line;
+            yield return "";
+
+            yield return "The command line over SSH - for the logins of @" + Configuration.AdminGroup + ", with a key:";
+            foreach (var line in Switch("--ssh-port <number>",           $"the SSH port (default: {Configuration.SSHPort}; 0 for one the system picks)")) yield return line;
+            foreach (var line in Switch("--ssh-listen <address>",         "'localhost' for this machine only, 'any' or one address " +
+                                                                         $"(default: {Configuration.SSHListenAddress})")) yield return line;
+            foreach (var line in Switch("--no-ssh",                       "the console alone")) yield return line;
+            foreach (var line in Switch("--authorize-ssh-key <login>=<file.pub>",
+                                                                          "let the login in with the public key in the file - kept in the configuration " +
+                                                                          "folder from then on; may be given more than once")) yield return line;
             yield return "";
 
             yield return "TLS:";
@@ -85,7 +98,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             yield return "";
 
             yield return "Files:";
-            foreach (var line in Switch("--config <dir>",                 "the logins (users.json), the mounts (mounts.json) and the TLS certificate " +
+            foreach (var line in Switch("--config <dir>",                 "the logins (users.json), the mounts (mounts.json), the TLS certificate and the SSH keys " +
                                                                          $"(default: {Shorter(ServerSettings.DefaultFolder("config"))})")) yield return line;
             foreach (var line in Switch("--data <dir>",                   "the private directories of the logins, and what relative mount directories " +
                                                                          $"are relative to (default: {Shorter(ServerSettings.DefaultFolder("data"))})")) yield return line;
@@ -98,6 +111,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             foreach (var line in Switch("--quiet",                        "show warnings and errors only")) yield return line;
             foreach (var line in Switch("--log-level <level>",           $"one of {String.Join(", ", CLILogger.Levels)} (default: info); 'log' at the " +
                                                                           "prompt changes it while the server runs")) yield return line;
+            foreach (var line in Switch("--systemd-unit",                 "write a systemd service unit for these switches, and start nothing - see " +
+                                                                          "docs/systemd.md")) yield return line;
             foreach (var line in Switch("--version",                      "what this was built from, and nothing else")) yield return line;
             foreach (var line in Switch("-h, --help",                     "this")) yield return line;
             yield return "";

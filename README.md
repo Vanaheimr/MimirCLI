@@ -14,11 +14,12 @@ CLIs: defaults in code ([`Configuration.cs`](MimirCLI/Configuration.cs)),
 switches for one start, a banner that says what matters, and a command line
 with Tab completion while the server runs.
 
-> **Status: phases 1 to 4 of the work plan.** The server keeps logins, mounts
+> **Status: phases 1 to 5 of the work plan.** The server keeps logins, mounts
 > and the virtual file system, speaks its HTTP API over HTTPS — see [the
 > API](libs/Mimir/README.md#the-http-api) — and has a file browser for it:
 > signing in, folders, uploads by drag and drop with progress, previews,
-> renaming, deleting. Share links come next, then WebDAV, SFTP/FISH and
+> renaming, deleting. Its command line is served over SSH as well, and it
+> runs as a systemd service. Share links come next, then WebDAV, SFTP and
 > sync. Not for the Internet yet.
 
 ## Run it
@@ -37,7 +38,8 @@ start makes what it does not find — and says so in its banner:
 
 - the login `admin` (group `admins`) with a password shown **once**,
 - the mount `/shared` → `MimirCLI/data/shared`, for every login to read and write,
-- a self-signed TLS certificate for `localhost`.
+- a self-signed TLS certificate for `localhost`,
+- an SSH host key for the command line over SSH.
 
 Then <https://localhost:8443/> answers (the browser will warn about the
 self-signed certificate). Everything it writes is in `MimirCLI/config/` and
@@ -48,9 +50,11 @@ dotnet run --project MimirCLI\MimirCLI -- --help
 ```
 
 lists the switches (all commands here are run from the folder the clone was
-made in): hostname, port, listen address, certificate, the
+made in): hostname, port, listen address, certificate, SSH, the
 configuration and data directories, `--frontend <dir>` to serve the frontend
-from `npm run watch` instead of the built-in one, and the console log level.
+from `npm run watch` instead of the built-in one, the console log level, and
+`--systemd-unit`. `--port 0` and `--ssh-port 0` let the system pick the ports;
+the banner names the ones it picked.
 
 Sign in there with `admin` and the password the first start showed (`<pw>`
 below). From a
@@ -69,17 +73,51 @@ curl.exe -k -u admin:<pw> https://localhost:8443/api/v1/list/shared
 curl.exe -k -u admin:<pw> -o notes.txt https://localhost:8443/api/v1/files/shared/notes.txt
 ```
 
+## The command line over SSH
+
+The same command line is served over SSH, on the loopback, port 8022 — the way
+to it for a server without a console, such as one systemd runs. It is for the
+logins of `@admins`, and only with a key: give the first login yours at the
+start, or at the prompt with `user keys admin add <public key>`:
+
+```powershell
+dotnet run --project MimirCLI\MimirCLI -- --authorize-ssh-key admin=C:\Users\me\.ssh\id_ed25519.pub
+```
+
+```powershell
+ssh -p 8022 admin@127.0.0.1
+```
+
+ssh shows the host key's fingerprint the first time; the banner shows the same.
+`quit` or Ctrl+D leaves, and the server keeps running. Each session has a log
+of its own (`log` there changes it alone), `who` lists who is signed in. A
+login taken out of `@admins`, removed, or whose key is taken loses its session
+at once. `--ssh-listen any` serves it on every address, `--no-ssh` not at all.
+
+## As a systemd service
+
+```powershell
+dotnet run --project MimirCLI\MimirCLI -- --hostname files.example.org --systemd-unit
+```
+
+writes a service unit for these switches — `Type=notify`, a user of its own,
+its folders in `/var/lib/mimir` — and starts nothing. The first start's
+password goes into `/var/lib/mimir/first-start.txt` rather than into the
+journal. See [docs/systemd.md](docs/systemd.md).
+
 ## At the prompt
 
 | Command | What it does |
 |---------|--------------|
-| `status` | since when it runs, where it answers, its logins and mounts |
+| `status` | since when it runs, where it answers, its logins, mounts and sessions |
 | `config` | the banner once more |
 | `user list` / `add <login> [<pw>]` / `passwd <login> [<pw>]` / `groups <login> [<group>…]` / `remove <login>` | the logins; without a password one is made up and shown once |
+| `user keys <login>` / `keys <login> add <public key>` / `keys <login> remove <fingerprint>` | a login's SSH keys |
 | `mount list` / `add <path> <dir>` / `remove <path>` / `grant <path> <login\|@group\|*> r\|rw\|none` | the shared directories and who may read or write them |
 | `ls <login> [<path>]` | what a login sees in the virtual file system |
-| `sessions list` / `end <login>` | the browsers signed in, and signing a login out of all of them |
-| `log [debug\|info\|warning\|error\|off]` | how much of the log the console shows |
+| `sessions list` / `end <login>` | the browsers signed in and the sessions over SSH, and signing a login out of all of them |
+| `who` | who is at the command line over SSH, and which session is yours |
+| `log [debug\|info\|warning\|error\|off]` | how much of the log the console — or this SSH session — shows |
 | `help`, `history`, `quit` | from Styx; Ctrl+C and SIGTERM stop the server too |
 
 ## The virtual file system
@@ -103,8 +141,9 @@ a copy.
 
 | Path | What |
 |------|------|
-| `MimirCLI/` | the program: switches, banner, wiring (`MimirInstance.cs`), the commands in `CLI/CLICommands/` |
-| `MimirCLITests/` | its tests: switches, first start, HTTPS, the commands |
+| `MimirCLI/` | the program: switches, banner, wiring (`MimirInstance.cs`), the commands in `CLI/CLICommands/`, the command line over SSH in `SSH/`, systemd in `Systemd/` |
+| `MimirCLITests/` | its tests: switches, first start, HTTPS, SSH, systemd, the commands |
+| `docs/` | [running it under systemd](docs/systemd.md) |
 | `libs/Mimir/` | the server library and its web frontend — submodule |
 | `libs/Hermod/` | HTTP, TLS, SSH, SFTP — submodule |
 | `libs/Styx/` | the command line — submodule |

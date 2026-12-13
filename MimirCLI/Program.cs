@@ -88,10 +88,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 Usage.Say(Console.Error, e switch {
 
                     SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse }
-                        => $"The file server could not start: port {settings.Port} is in use already. Another instance? --port chooses another.",
+                        => $"The file server could not start: {(created?.Server is null ? $"port {settings.Port}" : $"the SSH port {settings.SSHPort}")} is in use already. " +
+                           $"Another instance? {(created?.Server is null ? "--port" : "--ssh-port")} chooses another.",
 
                     SocketException { SocketErrorCode: SocketError.AccessDenied }
-                        => $"The file server could not start: it may not bind port {settings.Port}. Ports below 1024 need privileges: " +
+                        => $"The file server could not start: it may not bind port {(created?.Server is null ? settings.Port : settings.SSHPort)}. Ports below 1024 need privileges: " +
                             "CAP_NET_BIND_SERVICE on Linux, or a port-forward.",
 
                     System.Security.Cryptography.CryptographicException
@@ -152,6 +153,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                      ServerSettings  Settings)
         {
 
+            var systemdUnit = false;
+
             for (var i = 0; i < Arguments.Length; i++)
             {
 
@@ -172,6 +175,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                         foreach (var line in MimirInstance.BuiltFrom())
                             Console.WriteLine(line);
                         return 0;
+
+                    case "--systemd-unit":
+                        systemdUnit = true;
+                        break;
 
                     #region Who it is
 
@@ -207,6 +214,44 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                             return 2;
                         }
                         Settings.ListenAddress = listen;
+                        break;
+
+                    #endregion
+
+                    #region The command line over SSH
+
+                    case "--ssh-port":
+                        if (Port(Arguments, ref i, flag) is not UInt16 sshPort)
+                            return 2;
+                        Settings.SSHPort = sshPort;
+                        break;
+
+                    case "--ssh-listen":
+                        if (Value(Arguments, ref i, flag, "an IP address, 'any' or 'localhost'") is not String sshListen)
+                            return 2;
+                        if (MimirInstance.SSHListenAddress(sshListen) is null)
+                        {
+                            Usage.Say(Console.Error, $"{flag}: '{sshListen}' is no address. 'localhost' for this machine only, " +
+                                                     "'any' for every IPv4 and IPv6 address, or one IPv4 or IPv6 address.");
+                            return 2;
+                        }
+                        Settings.SSHListenAddress = sshListen;
+                        break;
+
+                    case "--no-ssh":
+                        Settings.SSHEnabled = false;
+                        break;
+
+                    case "--authorize-ssh-key":
+                        if (Value(Arguments, ref i, flag, "<login>=<file.pub>") is not String authorize)
+                            return 2;
+                        var equals = authorize.IndexOf('=');
+                        if (equals <= 0 || equals == authorize.Length - 1 || !Accounts.IsName(authorize[..equals], out _))
+                        {
+                            Usage.Say(Console.Error, $"{flag} wants <login>=<file.pub>, a login being lower-case letters, digits, '.', '-' and '_'; got '{authorize}'.");
+                            return 2;
+                        }
+                        Settings.AuthorizeSSHKeys.Add((authorize[..equals], authorize[(equals + 1)..]));
                         break;
 
                     #endregion
@@ -301,6 +346,30 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 return 2;
             }
 
+            if (!Settings.SSHEnabled && Settings.AuthorizeSSHKeys.Count > 0)
+            {
+                Usage.Say(Console.Error, "--no-ssh and --authorize-ssh-key contradict each other: a key is for SSH.");
+                return 2;
+            }
+
+            if (Settings.SSHEnabled && Settings.Port == Settings.SSHPort && Settings.Port != 0)
+            {
+                Usage.Say(Console.Error, $"The web and SSH ports have to differ: both are {Settings.Port}.");
+                return 2;
+            }
+
+            // A unit instead of a start: written once every switch made sense,
+            // with all of them on its ExecStart= line but its own.
+            if (systemdUnit)
+            {
+
+                foreach (var line in Systemd.SystemdUnit.Service(Settings, [ .. Arguments.Where(argument => argument != "--systemd-unit") ]))
+                    Console.WriteLine(line);
+
+                return 0;
+
+            }
+
             return null;
 
         }
@@ -332,6 +401,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
         /// <summary>
         /// A TCP port after a switch, or null after saying why there is none.
+        /// 0 is the operating system's choice - the banner says which it made.
         /// </summary>
         private static UInt16? Port(String[]   Arguments,
                                     ref Int32  Index,
@@ -341,10 +411,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             if (Value(Arguments, ref Index, Flag, "a port") is not String text)
                 return null;
 
-            if (UInt16.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var port) && port > 0)
+            if (UInt16.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var port))
                 return port;
 
-            Usage.Say(Console.Error, $"{Flag}: '{text}' is no TCP port - 1 to 65535.");
+            Usage.Say(Console.Error, $"{Flag}: '{text}' is no TCP port - 1 to 65535, or 0 for one the system picks.");
             return null;
 
         }

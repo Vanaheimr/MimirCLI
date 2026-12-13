@@ -1,4 +1,4 @@
-# `config/` — logins, mounts, certificate
+# `config/` — logins, mounts, certificate, SSH keys
 
 What the server reads at every start. A first start that finds a file missing
 makes it, and the banner says what it made.
@@ -7,7 +7,36 @@ makes it, and the banner says what it made.
 |------|------------|---------|
 | `users.json` | The logins: name, groups, and the password as a PBKDF2-SHA256 hash (PHC string, 600 000 iterations). The first start makes the login `admin` in the group `admins`, with a password it shows **once**. `user` at the prompt changes this file. | no — ignored |
 | `mounts.json` | The directories of the server that are shared, where each appears in the virtual file system, and who may read (`r`) or write (`rw`) it: a login by name, a group as `@group`, everybody as `*`. The first start makes `/shared` → `data/shared` for everybody to read and write. `mount` at the prompt changes this file. | yes — paths and names only |
+| `ssh/ssh_host_ed25519_key` | The SSH host key, made by the first start that serves SSH. Clients remember it: a new one makes the server another machine to them. | no — ignored |
+| `ssh/authorized/<login>` | A login's SSH keys, one per line as OpenSSH's authorized_keys has them. `user keys` at the prompt and `--authorize-ssh-key` write it; read again at every sign-in, so a key added by hand counts at once. | no — ignored |
+| `first-start.txt` | Under systemd only, where the state directory is not given: the password the first start made up, instead of the journal. Read it once, then delete it. | no — ignored |
 | `server.pfx` | The TLS certificate and its private key, PKCS#12, with the password `Configuration.CertificatePassword`. The first start makes a **self-signed** one for the hostname; replace it with a real one before the server is reachable from outside, or give `--certificate <file.pfx>`. | no — ignored |
+
+## `users.json` prepared
+
+A server that is to start without anybody at its console — in a test, from a
+script — finds its logins prepared, and makes up none. The format is the one
+`Accounts` of the Mimir library writes; the simplest way to make one is that
+library itself: `new Accounts("config/users.json").Add("admin", password, [ "admins" ])`.
+By hand:
+
+```json
+{
+  "accounts": [
+    {
+      "login":    "admin",
+      "password": "$pbkdf2-sha256$i=600000$<salt>$<hash>",
+      "groups":   [ "admins" ],
+      "created":  "2026-12-13T00:00:00+00:00"
+    }
+  ]
+}
+```
+
+`password` is a PHC string as Hermod's `SecurePassword` writes it, or `null`
+for a login that signs in with an SSH key only. A key for the command line
+over SSH goes into `ssh/authorized/admin`, or comes with
+`--authorize-ssh-key admin=<file.pub>`.
 
 ## `mounts.json` by hand
 

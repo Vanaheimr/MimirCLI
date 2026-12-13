@@ -74,6 +74,24 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             }
 
             Add("web",             $"{Server.URL} - listening on {settings.ListenAddress}, port {Server.Server?.Port ?? settings.Port}");
+            if (Server.SSH is MimirSshServer ssh)
+            {
+
+                var keyed = Server.SSHKeys.LoginsWithKeys().
+                                           Where (login => Server.Accounts.Find(login)?.IsIn(Configuration.AdminGroup) == true).
+                                           ToArray();
+
+                Add("SSH",         $"{Server.SSHCommand} - the command line\n" +
+                                   $"listening on {settings.SSHListenAddress}, host key\n" +
+                                   $"{ssh.HostKey}\n" +
+                                   (keyed.Length == 0
+                                        ? $"no login of @{Configuration.AdminGroup} has a key yet:\n'user keys <login> add <public key>'"
+                                        : $"with a key: {String.Join(", ", keyed)}"));
+
+            }
+            else
+                Add("SSH",         "off (--no-ssh)");
+
             Add("frontend",        settings.FrontendDirectory is String frontend
                                        ? $"{frontend} (--frontend)"
                                        : "built in - libs/Mimir/Frontend, as it was when this was built");
@@ -148,7 +166,23 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 said.AddRange(Server.Generated.Select(what => $"  {what}"));
             }
 
-            if (AtStart && Server.FirstAccountPassword is String password)
+            if (AtStart && Server.FirstStartFile is String file)
+            {
+                // Under systemd: the banner goes into the journal, the password does not.
+                said.Add($"There was no login, so one was made up for you: login '{Configuration.FirstAccountName}'.");
+                said.Add($"  Its password is not in the journal. Read it once, then delete the file:");
+                said.Add($"    sudo cat {file}");
+                said.Add($"  'user passwd {Configuration.FirstAccountName}' changes it, 'user add <name>' adds another.");
+            }
+
+            else if (AtStart && Server.FirstStartFileProblem is String problem)
+            {
+                said.Add($"There was no login, so one was made up: login '{Configuration.FirstAccountName}'. Its password could");
+                said.Add($"  not be written to {problem}");
+                said.Add($"  It is not in the journal either. 'user passwd {Configuration.FirstAccountName}' over SSH gives it one you know.");
+            }
+
+            else if (AtStart && Server.FirstAccountPassword is String password)
             {
                 said.Add($"There was no login, so one was made up for you, shown this once:");
                 said.Add($"  login '{Configuration.FirstAccountName}', password '{password}'");

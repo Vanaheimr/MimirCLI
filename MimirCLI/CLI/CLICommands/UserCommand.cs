@@ -26,12 +26,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
     /// <summary>
     /// The logins: list them, add one, give one a new password, put one into
-    /// groups, remove one.
+    /// groups, give one SSH keys, remove one.
     /// </summary>
     /// <remarks>
     /// Without a password one is made up and shown once. That is the way to
     /// prefer: a password typed here stays in the history of this command
     /// line, and 'history' shows it to whoever comes to the console next.
+    /// A public key is no secret: it can be pasted here as it is.
     /// </remarks>
     /// <param name="CLI">The command line.</param>
     public class UserCommand(MimirCLI CLI) : ACLICommand<MimirCLI>(CLI),
@@ -45,7 +46,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// </summary>
         public const String CommandName = "user";
 
-        private static readonly String[] subcommands = [ "list", "add", "passwd", "groups", "remove" ];
+        private static readonly String[] subcommands = [ "list", "add", "passwd", "groups", "keys", "remove" ];
 
         #endregion
 
@@ -63,7 +64,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 return [];
 
             var what          = Arguments[1].ToLowerInvariant();
-            var needsAccount  = what is "passwd" or "groups" or "remove";
+            var needsAccount  = what is "passwd" or "groups" or "keys" or "remove";
 
             if (Arguments.Length == 2)
                 return needsAccount
@@ -71,7 +72,16 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                            : MimirCLI.CompleteWord(CommandName, Arguments[1], subcommands);
 
             if (Arguments.Length == 3 && needsAccount)
-                return MimirCLI.CompleteWord($"{CommandName} {what}", Arguments[2], Logins());
+                return Logins().Contains(Arguments[2]) && what == "keys"
+                           ? MimirCLI.CompleteNext($"{CommandName} {what} {Arguments[2]}", [ "add", "remove" ])
+                           : MimirCLI.CompleteWord($"{CommandName} {what}", Arguments[2], Logins());
+
+            if (Arguments.Length == 4 && what == "keys")
+                return MimirCLI.CompleteWord($"{CommandName} {what} {Arguments[2]}", Arguments[3], [ "add", "remove" ]);
+
+            if (Arguments.Length == 5 && what == "keys" && Arguments[3].Equals("remove", StringComparison.OrdinalIgnoreCase))
+                return MimirCLI.CompleteWord($"{CommandName} {what} {Arguments[2]} remove", Arguments[4],
+                                             cli.Server.SSHKeys.Of(Arguments[2]).Select(key => key.PublicKey.Sha256Fingerprint));
 
             return [];
 
@@ -144,7 +154,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                         return [ madeUp
                                      ? $"'{login}' has the password '{password}' now - shown this once."
                                      : $"'{login}' has the password you gave it now. It is in this command line's history as well.",
-                                 "Every browser it was signed in with is signed out." ];
+                                 "Every browser it was signed in with is signed out; sessions over SSH, signed in with a key, go on." ];
 
                     }
 
@@ -168,14 +178,83 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
                     }
 
+                    case "keys" when Arguments.Length == 3:
+                    {
+
+                        var login = Arguments[2];
+
+                        if (accounts.Find(login) is not Account account)
+                            return [ $"There is no login '{login}'." ];
+
+                        var keys  = cli.Server.SSHKeys.Of(login);
+
+                        if (keys.Count == 0)
+                            return [ $"'{login}' has no SSH key. 'user keys {login} add <public key>' gives it one." +
+                                     (account.IsIn(Configuration.AdminGroup) ? "" : $" Only the logins of @{Configuration.AdminGroup} get the command line over SSH.") ];
+
+                        return [
+                            $"'{login}' has {keys.Count} SSH key(s):",
+                            .. keys.Select(key => $"  {key.PublicKey.Sha256Fingerprint}  {key.PublicKey.Algorithm}" +
+                                                  (key.PublicKey.Comment.Length > 0 ? $"  {key.PublicKey.Comment}" : "") +
+                                                  (key.Options.Count > 0 ? $"  [{String.Join(",", key.Options)}]" : "")),
+                            .. account.IsIn(Configuration.AdminGroup)
+                                   ? Array.Empty<String>()
+                                   : [ $"It is not in @{Configuration.AdminGroup}, so they let it in to nothing yet." ]
+                        ];
+
+                    }
+
+                    case "keys" when Arguments.Length >= 5 && Arguments[3].Equals("add", StringComparison.OrdinalIgnoreCase):
+                    {
+
+                        var login = Arguments[2];
+
+                        if (accounts.Find(login) is null)
+                            return [ $"There is no login '{login}'." ];
+
+                        if (!cli.Server.SSHKeys.TryAuthorize(login, String.Join(" ", Arguments[4..]), out var added, out var refused))
+                            return [ $"Not added: {refused}" ];
+
+                        if (added.Count == 0)
+                            return [ $"'{login}' has that key already." ];
+
+                        foreach (var fingerprint in added)
+                            cli.Server.Logger.Log(LogLevel.Info, $"{cli.Who} gave the login '{login}' the SSH key {fingerprint}.");
+
+                        return [ $"'{login}' may sign in over SSH with {String.Join(", ", added)} now." ];
+
+                    }
+
+                    case "keys" when Arguments.Length == 5 && Arguments[3].Equals("remove", StringComparison.OrdinalIgnoreCase):
+                    {
+
+                        var login = Arguments[2];
+
+                        if (!cli.Server.SSHKeys.Remove(login, Arguments[4]))
+                            return [ $"'{login}' has no key {Arguments[4]}. 'user keys {login}' lists its keys." ];
+
+                        cli.Server.Logger.Log(LogLevel.Info, $"{cli.Who} took the SSH key {Arguments[4]} from the login '{login}'.");
+
+                        return [ $"Took {Arguments[4]} from '{login}'; a session over SSH it signed in with that key is ended." ];
+
+                    }
+
                     case "remove" when Arguments.Length == 3:
+                    {
 
-                        if (!accounts.Remove(Arguments[2]))
-                            return [ $"There is no login '{Arguments[2]}'." ];
+                        var login = Arguments[2];
 
-                        cli.Server.Logger.Log(LogLevel.Info, $"{cli.Who} removed the login '{Arguments[2]}'.");
+                        if (!accounts.Remove(login))
+                            return [ $"There is no login '{login}'." ];
 
-                        return [ $"Removed '{Arguments[2]}', and signed it out everywhere. Its private directory stays on the disk: {Path.Combine(cli.Server.FileSystem.HomesDirectory ?? "", Arguments[2])}" ];
+                        var keys = cli.Server.SSHKeys.RemoveAll(login);
+
+                        cli.Server.Logger.Log(LogLevel.Info, $"{cli.Who} removed the login '{login}'{(keys > 0 ? $" and its {keys} SSH key(s)" : "")}.");
+
+                        return [ $"Removed '{login}'{(keys > 0 ? $" and its {keys} SSH key(s)" : "")}, and signed it out everywhere. " +
+                                 $"Its private directory stays on the disk: {Path.Combine(cli.Server.FileSystem.HomesDirectory ?? "", login)}" ];
+
+                    }
 
                     default:
                         return [ $"Usage: {Help()}" ];
@@ -196,8 +275,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
         public override String Help()
 
-            => $"{CommandName} [list | add <login> [<password>] | passwd <login> [<password>] | groups <login> [<group>...] | remove <login>] - " +
-                "the logins; without a password one is made up and shown once; 'groups' with groups replaces the ones the login is in";
+            => $"{CommandName} [list | add <login> [<password>] | passwd <login> [<password>] | groups <login> [<group>...] | " +
+               $"keys <login> [add <public key> | remove <fingerprint>] | remove <login>] - " +
+                "the logins; without a password one is made up and shown once; 'groups' with groups replaces the ones the login is in; " +
+               $"'keys' are its SSH keys - the logins of @{Configuration.AdminGroup} get the command line over SSH with them";
 
         #endregion
 

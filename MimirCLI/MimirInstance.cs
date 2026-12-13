@@ -22,6 +22,9 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
 using org.GraphDefined.Vanaheimr.Hermod;
+using org.GraphDefined.Vanaheimr.Hermod.SSH;
+
+using org.GraphDefined.Vanaheimr.Mimir.CLI.Systemd;
 
 #endregion
 
@@ -35,7 +38,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
     /// </summary>
     /// <remarks>
     /// Made in two steps: the constructor reads and generates, and
-    /// <see cref="Start"/> binds the port.
+    /// <see cref="Start"/> binds the ports - HTTP(S), then SSH - and tells
+    /// systemd, where it started this, that the server is ready.
     /// </remarks>
     public sealed class MimirInstance : IAsyncDisposable
     {
@@ -47,6 +51,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// another in a terminal's font, so that it can be typed off the screen.
         /// </summary>
         private const String passwordCharacters = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+        private readonly List<String> generated = [];
 
         #endregion
 
@@ -78,9 +84,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
         /// <summary>
         /// What this start made because it was not there: the certificate, the
-        /// first login, the first mount.
+        /// first login, the first mount, the SSH host key.
         /// </summary>
-        public IReadOnlyList<String>  Generated                 { get; }
+        public IReadOnlyList<String>  Generated
+            => generated;
 
         /// <summary>
         /// The password of the login the first start made, to be shown once;
@@ -88,8 +95,33 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// </summary>
         public String?                FirstAccountPassword      { get; }
 
+        /// <summary>
+        /// Where the first start under systemd put that password instead of the
+        /// banner, which goes into the journal; null otherwise.
+        /// </summary>
+        public String?                FirstStartFile            { get; }
+
+        /// <summary>
+        /// Why the password could not be put there; null where it could.
+        /// </summary>
+        public String?                FirstStartFileProblem     { get; }
+
+        /// <summary>The service systemd started this as, or none.</summary>
+        public SystemdService         Service
+            => Settings.Service ?? SystemdService.Current;
+
+        /// <summary>The logins' SSH keys - kept with SSH off as well.</summary>
+        public SshKeys                SSHKeys                   { get; }
+
         /// <summary>The server, once it is started.</summary>
         public MimirServer?           Server                    { get; private set; }
+
+        /// <summary>The command line over SSH, once it is started; null with SSH off.</summary>
+        public MimirSshServer?        SSH                       { get; private set; }
+
+        /// <summary>Where the command line is reached over SSH, as ssh is told it.</summary>
+        public String                 SSHCommand
+            => $"ssh -p {SSH?.Port ?? Settings.SSHPort} <login>@{(Settings.SSHListenAddress is "localhost" or "any" ? "127.0.0.1" : Settings.SSHListenAddress)}";
 
         /// <summary>When it was started.</summary>
         public DateTimeOffset         StartedAt                 { get; private set; }
@@ -113,8 +145,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
             this.Settings  = Settings;
             this.Logger    = Logger;
-
-            var generated  = new List<String>();
+            this.SSHKeys   = new SshKeys(Settings.SSHKeysDirectory);
 
             Directory.CreateDirectory(Settings.ConfigDirectory);
             Directory.CreateDirectory(Settings.DataDirectory);
@@ -131,6 +162,29 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 Accounts.Add(Configuration.FirstAccountName, FirstAccountPassword, [ Configuration.AdminGroup ]);
 
                 generated.Add($"the login '{Configuration.FirstAccountName}' (group @{Configuration.AdminGroup}) in {Settings.UsersFilePath}");
+
+                // Under systemd the banner goes into the journal, which every
+                // member of adm and systemd-journal reads, and which keeps it
+                // for months: the password goes into a file of the service's.
+                if (Service.IsService)
+                {
+
+                    var directory = Service.StateDirectory ?? Settings.ConfigDirectory;
+
+                    try
+                    {
+                        FirstStartFile = Systemd.FirstStartFile.Write(directory,
+                                                                      Configuration.FirstAccountName,
+                                                                      FirstAccountPassword,
+                                                                      URL,
+                                                                      Settings.SSHEnabled ? Settings.SSHPort : null);
+                    }
+                    catch (Exception e)
+                    {
+                        FirstStartFileProblem = $"{Path.Combine(directory, Systemd.FirstStartFile.Name)}: {e.Message}";
+                    }
+
+                }
 
             }
 
@@ -196,8 +250,6 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
             #endregion
 
-            Generated = generated;
-
         }
 
         #endregion
@@ -224,6 +276,95 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
             StartedAt = DateTimeOffset.UtcNow;
 
+            #region The command line over SSH
+
+            if (Settings.SSHEnabled)
+            {
+
+                foreach (var (login, file) in Settings.AuthorizeSSHKeys)
+                {
+
+                    if (Accounts.Find(login) is null)
+                        throw new InvalidOperationException($"--authorize-ssh-key: there is no login '{login}'.");
+
+                    if (!File.Exists(file))
+                        throw new InvalidOperationException($"--authorize-ssh-key: there is no file '{file}'.");
+
+                    if (!SSHKeys.TryAuthorize(login, await File.ReadAllTextAsync(file), out var added, out var refused))
+                        throw new InvalidOperationException($"--authorize-ssh-key: '{file}' - {refused}");
+
+                    foreach (var fingerprint in added)
+                        Logger.Log(LogLevel.Info, $"'{login}' may sign in over SSH with the key {fingerprint} now.");
+
+                }
+
+                SSH = await MimirSshServer.Start(new MimirSshServerOptions {
+                                                     FileSystem     = FileSystem,
+                                                     Keys           = SSHKeys,
+                                                     HostKey        = await LoadOrCreateHostKey(),
+                                                     ListenAddress  = SSHListenAddress(Settings.SSHListenAddress)
+                                                                          ?? throw new ArgumentException($"'{Settings.SSHListenAddress}' is no address to listen on."),
+                                                     Port           = Settings.SSHPort,
+                                                     ShellGroup     = Configuration.AdminGroup,
+                                                     ShellHandler   = (session, context, token) => CommandLineOverSSH.Serve(this, session, context, token),
+                                                     Logger         = Logger
+                                                 });
+
+            }
+
+            #endregion
+
+            #region Ready - for systemd, with Type=notify
+
+            // The ports are bound: what comes after this service, and
+            // "systemctl start", may go on now.
+            Service.Notify("READY=1", $"STATUS=Serving {URL}");
+
+            #endregion
+
+        }
+
+        #endregion
+
+        #region (private) LoadOrCreateHostKey()
+
+        /// <summary>
+        /// The SSH host key in the configuration folder, made now where there
+        /// is none yet. One that is there and cannot be read stops the start: a
+        /// server with a new key is, to every client that knew the old one,
+        /// another machine.
+        /// </summary>
+        private async Task<ISshHostKey> LoadOrCreateHostKey()
+        {
+
+            var path = Settings.SSHHostKeyPath;
+
+            if (File.Exists(path))
+            {
+                try
+                {
+                    return SshKeyGenerator.LoadPrivateKey(await File.ReadAllTextAsync(path)).Key;
+                }
+                catch (Exception problem)
+                {
+                    throw new InvalidOperationException(
+                              $"The SSH host key in '{path}' could not be read: {problem.Message} " +
+                               "Repair it, or remove it for a new one - which every client that knows this server will take for another machine.",
+                              problem
+                          );
+                }
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
+            var key = SshHostKey.GenerateEd25519();
+
+            await SshKeyGenerator.WriteKeyPairAsync(key, path, Comment: $"mimir@{Settings.Hostname}");
+
+            generated.Add($"an SSH host key, {key.AlgorithmNames[0]} {SshFingerprint.Sha256(key.PublicKeyBlob)}, in {path}");
+
+            return key;
+
         }
 
         #endregion
@@ -235,6 +376,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// </summary>
         public async ValueTask DisposeAsync()
         {
+
+            // systemd waits for the stop, rather than taking this for a crash.
+            Service.Notify("STOPPING=1");
+
+            // The sessions over SSH first, while the server they speak about is still there.
+            if (SSH is not null)
+                await SSH.DisposeAsync();
 
             if (Server is not null)
                 await Server.DisposeAsync();
@@ -302,6 +450,20 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                        : null;
 
         }
+
+        #endregion
+
+        #region (static) SSHListenAddress(Text)
+
+        /// <summary>
+        /// The address an SSH listen setting means: as for HTTP, but
+        /// "localhost" is 127.0.0.1 - where ssh and PuTTY go for it.
+        /// </summary>
+        public static Hermod.IPAddress? SSHListenAddress(String Text)
+
+            => Text.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                   ? IPv4Address.Localhost
+                   : ListenAddress(Text);
 
         #endregion
 

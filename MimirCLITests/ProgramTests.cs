@@ -29,6 +29,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
         private TextWriter  originalError = null!;
         private TextWriter  originalOut   = null!;
         private StringWriter error        = null!;
+        private StringWriter output       = null!;
 
         [SetUp]
         public void CaptureConsole()
@@ -36,8 +37,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
             originalError  = Console.Error;
             originalOut    = Console.Out;
             error          = new StringWriter();
+            output         = new StringWriter();
             Console.SetError(error);
-            Console.SetOut(new StringWriter());
+            Console.SetOut(output);
         }
 
         [TearDown]
@@ -46,6 +48,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
             Console.SetError(originalError);
             Console.SetOut(originalOut);
             error.Dispose();
+            output.Dispose();
         }
 
 
@@ -60,6 +63,54 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
             Assert.That(settings.UseTLS,           Is.EqualTo(Configuration.UseTLS));
             Assert.That(settings.Hostname,         Is.EqualTo(Configuration.Hostname));
             Assert.That(settings.ConsoleLogLevel,  Is.EqualTo(LogLevel.Info));
+            Assert.That(settings.SSHEnabled,       Is.EqualTo(Configuration.EnableSSH));
+            Assert.That(settings.SSHPort,          Is.EqualTo(Configuration.SSHPort));
+            Assert.That(settings.SSHListenAddress, Is.EqualTo(Configuration.SSHListenAddress));
+
+        }
+
+        [Test]
+        public void SSHSwitches_ChangeTheirSetting()
+        {
+
+            var settings = new ServerSettings();
+
+            Assert.That(Program.Parse([ "--ssh-port",          "0",
+                                        "--port",              "0",
+                                        "--ssh-listen",        "any",
+                                        "--authorize-ssh-key", "admin=admin.pub" ], settings), Is.Null);
+
+            Assert.That(settings.SSHPort,           Is.EqualTo(0));
+            Assert.That(settings.Port,              Is.EqualTo(0), "two ports the system picks are two different ones");
+            Assert.That(settings.SSHListenAddress,  Is.EqualTo("any"));
+            Assert.That(settings.AuthorizeSSHKeys,  Is.EqualTo(new[] { ("admin", "admin.pub") }));
+
+            var without = new ServerSettings();
+
+            Assert.That(Program.Parse([ "--no-ssh" ], without), Is.Null);
+            Assert.That(without.SSHEnabled, Is.False);
+
+        }
+
+        [Test]
+        public void SystemdUnit_IsWritten_AndNothingStarted()
+        {
+
+            Assert.That(Program.Parse([ "--systemd-unit", "--hostname", "files.example.org", "--authorize-ssh-key", "admin=key.pub" ], new ServerSettings()), Is.EqualTo(0));
+
+            var unit = output.ToString();
+
+            Assert.Multiple(() => {
+                Assert.That(unit, Does.Contain("Type=notify"));
+                Assert.That(unit, Does.Contain("DynamicUser=yes"));
+                Assert.That(unit, Does.Contain("StateDirectory=mimir"));
+                Assert.That(unit, Does.Contain("--config /var/lib/mimir/config"));
+                Assert.That(unit, Does.Contain("--data /var/lib/mimir/data"));
+                Assert.That(unit, Does.Contain("admin=").And.Not.Contain("admin=key.pub"), "a key file named from here, made absolute");
+                Assert.That(unit, Does.Contain("--hostname files.example.org"));
+                Assert.That(unit.Split('\n').Single(line => line.StartsWith("ExecStart=")), Does.Not.Contain("--systemd-unit"));
+                Assert.That(unit.ReplaceLineEndings("\n"), Does.Contain("CapabilityBoundingSet=\n"), "no capability for 8443 and 8022");
+            });
 
         }
 
@@ -103,11 +154,17 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
         }
 
         [TestCase("--port")]
-        [TestCase("--port", "0")]
         [TestCase("--port", "65536")]
         [TestCase("--port", "-1")]
         [TestCase("--port", "http")]
         [TestCase("--listen", "everywhere")]
+        [TestCase("--ssh-listen", "everywhere")]
+        [TestCase("--ssh-port", "22x")]
+        [TestCase("--authorize-ssh-key", "admin")]
+        [TestCase("--authorize-ssh-key", "Admin=key.pub")]
+        [TestCase("--authorize-ssh-key", "admin=")]
+        [TestCase("--no-ssh", "--authorize-ssh-key", "admin=key.pub")]
+        [TestCase("--port", "8022", "--ssh-port", "8022")]
         [TestCase("--log-level", "loud")]
         [TestCase("--certificate", "no-such-file.pfx")]
         [TestCase("--frontend", "no-such-directory")]

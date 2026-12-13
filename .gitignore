@@ -20,3 +20,5 @@ node_modules/
 MimirCLI/data/
 MimirCLI/config/users.json
 MimirCLI/config/server.pfx
+MimirCLI/config/ssh/
+MimirCLI/config/first-start.txt

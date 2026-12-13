@@ -56,10 +56,36 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         public MimirInstance  Server    { get; }
 
         /// <summary>
-        /// Who is typing here, as the log names it.
+        /// The session over SSH this command line runs in; null on the console.
+        /// </summary>
+        public MimirSshSession?  Session    { get; }
+
+        /// <summary>
+        /// The login signed in over SSH; null on the console.
+        /// </summary>
+        public String?        Login
+            => Session?.Login;
+
+        /// <summary>
+        /// Where the login signed in from; null on the console.
+        /// </summary>
+        public String?        From
+            => Session?.From;
+
+        /// <summary>
+        /// The log of this session over SSH, with a level of its own; null on
+        /// the console, which has the server's.
+        /// </summary>
+        public LogListener?   SessionLog    { get; set; }
+
+        /// <summary>
+        /// Who is typing here, as the log names it: "the console", or the login
+        /// and where it signed in from.
         /// </summary>
         public String         Who
-            => "the console";
+            => Login is null
+                   ? "the console"
+                   : $"'{Login}' over SSH from {From}";
 
         #endregion
 
@@ -78,6 +104,31 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         {
 
             this.Server = Server;
+
+            RegisterCLIType(typeof(MimirCLI));
+
+        }
+
+        /// <summary>
+        /// The command line of the given server on the given terminal, for a
+        /// login signed in over SSH. 'quit' leaves the session; the server
+        /// keeps running.
+        /// </summary>
+        /// <param name="Server">The running server.</param>
+        /// <param name="Terminal">What the command line is typed at and written on.</param>
+        /// <param name="Session">The session over SSH: who signed in, from where.</param>
+        /// <param name="AssembliesWithCLICommands">Further assemblies to search for commands.</param>
+        public MimirCLI(MimirInstance      Server,
+                        ICLITerminal       Terminal,
+                        MimirSshSession    Session,
+                        params Assembly[]  AssembliesWithCLICommands)
+
+            : base(Terminal, AssembliesWithCLICommands)
+
+        {
+
+            this.Server   = Server;
+            this.Session  = Session;
 
             RegisterCLIType(typeof(MimirCLI));
 

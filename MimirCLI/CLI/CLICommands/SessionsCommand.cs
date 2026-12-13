@@ -25,8 +25,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 {
 
     /// <summary>
-    /// The browsers signed in: who, from where, since when - and signing a
-    /// login out of all of them.
+    /// The browsers signed in and the sessions over SSH: who, from where,
+    /// since when - and signing a login out of all of them.
     /// </summary>
     /// <remarks>
     /// Clients that send their login with every request (HTTP Basic) have no
@@ -62,7 +62,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             if (!MimirCLI.Is(CommandName, Arguments[0]))
                 return [];
 
-            IEnumerable<String> signedIn = cli.Server.Server?.Sessions.All.Select(session => session.Login).Distinct().Order().ToArray() ?? [];
+            IEnumerable<String> signedIn = (cli.Server.Server?.Sessions.All.Select(session => session.Login) ?? []).
+                                               Concat(cli.Server.SSH?.Sessions.Select(session => session.Login) ?? []).
+                                               Distinct().
+                                               Order().
+                                               ToArray();
 
             if (Arguments.Length == 2)
                 return Arguments[1].Equals("end", StringComparison.OrdinalIgnoreCase)
@@ -95,17 +99,29 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 case "list" when Arguments.Length <= 2:
                 {
 
-                    var all = sessions.All;
-
-                    if (all.Count == 0)
-                        return Task.FromResult<String[]>([ "No browser is signed in." ]);
+                    var all  = sessions.All;
+                    var ssh  = cli.Server.SSH?.Sessions ?? [];
 
                     return Task.FromResult<String[]>([
-                        $"{all.Count} browser session(s) - they end after {Describe(sessions.IdleTimeout)} unused, after {Describe(sessions.MaxAge)} at the latest:",
-                        .. all.Select(session => $"  {session.Login,-20} from {session.RemoteAddress,-18} " +
-                                                 $"since {session.Created.ToLocalTime():yyyy-MM-dd HH:mm}, " +
-                                                 $"last seen {session.LastSeen.ToLocalTime():yyyy-MM-dd HH:mm}, " +
-                                                 $"until {sessions.Expires(session).ToLocalTime():yyyy-MM-dd HH:mm}")
+                        .. all.Count == 0
+                               ? [ "No browser is signed in." ]
+                               : (String[]) [
+                                     $"{all.Count} browser session(s) - they end after {Describe(sessions.IdleTimeout)} unused, after {Describe(sessions.MaxAge)} at the latest:",
+                                     .. all.Select(session => $"  {session.Login,-20} from {session.RemoteAddress,-18} " +
+                                                              $"since {session.Created.ToLocalTime():yyyy-MM-dd HH:mm}, " +
+                                                              $"last seen {session.LastSeen.ToLocalTime():yyyy-MM-dd HH:mm}, " +
+                                                              $"until {sessions.Expires(session).ToLocalTime():yyyy-MM-dd HH:mm}")
+                                 ],
+                        .. cli.Server.SSH is null
+                               ? []
+                               : ssh.Count == 0
+                                     ? [ "Nobody is signed in over SSH." ]
+                                     : (String[]) [
+                                           $"{ssh.Count} session(s) over SSH:",
+                                           .. ssh.Select(session => $"  {session.Login,-20} from {session.From,-18} " +
+                                                                    $"since {session.Since.ToLocalTime():yyyy-MM-dd HH:mm}, the command line" +
+                                                                    (cli.Session == session ? "  <- you" : ""))
+                                       ]
                     ]);
 
                 }
@@ -113,15 +129,18 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 case "end" when Arguments.Length == 3:
                 {
 
-                    var ended = sessions.RemoveAll(Arguments[2]);
+                    var login     = Arguments[2];
+                    var ended     = sessions.RemoveAll(login);
+                    var endedSSH  = cli.Server.SSH?.End(login, $"{cli.Who} ended it") ?? 0;
 
-                    if (ended > 0)
-                        cli.Server.Logger.Log(LogLevel.Info, $"{cli.Who} signed '{Arguments[2]}' out of {ended} browser(s).");
+                    if (ended > 0 || endedSSH > 0)
+                        cli.Server.Logger.Log(LogLevel.Info, $"{cli.Who} signed '{login}' out of {ended} browser(s) and {endedSSH} session(s) over SSH.");
 
                     return Task.FromResult<String[]>([
-                        ended == 0
-                            ? $"'{Arguments[2]}' is signed in nowhere."
-                            : $"'{Arguments[2]}' is signed out of {ended} browser(s)."
+                        ended == 0 && endedSSH == 0
+                            ? $"'{login}' is signed in nowhere."
+                            : $"'{login}' is signed out of {ended} browser(s) and {endedSSH} session(s) over SSH" +
+                              (cli.Login == login && endedSSH > 0 ? " - this one among them." : ".")
                     ]);
 
                 }
@@ -139,7 +158,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
         public override String Help()
 
-            => $"{CommandName} [list | end <login>] - the browsers signed in, and signing a login out of all of them";
+            => $"{CommandName} [list | end <login>] - the browsers signed in and the sessions over SSH, and signing a login out of all of them";
 
         #endregion
 

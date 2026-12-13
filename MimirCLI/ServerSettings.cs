@@ -46,6 +46,22 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
         #endregion
 
+        #region The command line over SSH
+
+        /// <summary>Whether the command line is served over SSH.</summary>
+        public Boolean    SSHEnabled            { get; set; } = Configuration.EnableSSH;
+
+        /// <summary>The SSH port; 0 for one the operating system picks - in the tests.</summary>
+        public UInt16     SSHPort               { get; set; } = Configuration.SSHPort;
+
+        /// <summary>"any", "localhost" or one IP address.</summary>
+        public String     SSHListenAddress      { get; set; } = Configuration.SSHListenAddress;
+
+        /// <summary>Keys to let logins in with, from --authorize-ssh-key: the login and the file of the key.</summary>
+        public List<(String Login, String File)>  AuthorizeSSHKeys  { get; } = [];
+
+        #endregion
+
         #region TLS
 
         /// <summary>Whether the server speaks TLS.</summary>
@@ -88,12 +104,30 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         public String     GeneratedCertificatePath
             => Path.Combine(ConfigDirectory, "server.pfx");
 
+        /// <summary>The SSH host key, made at the first start that serves SSH.</summary>
+        public String     SSHHostKeyPath
+            => Path.Combine(ConfigDirectory, "ssh", "ssh_host_ed25519_key");
+
+        /// <summary>The logins' SSH keys: one authorized_keys file per login.</summary>
+        public String     SSHKeysDirectory
+            => Path.Combine(ConfigDirectory, "ssh", "authorized");
+
         #endregion
 
         #region Console
 
         /// <summary>From which level up the log is written to the console; null for none of it.</summary>
         public LogLevel?  ConsoleLogLevel       { get; set; } = LogLevel.Info;
+
+        #endregion
+
+        #region systemd
+
+        /// <summary>
+        /// The service systemd started this as, or none; null for what the
+        /// environment says - in the tests, a service of their own.
+        /// </summary>
+        public Systemd.SystemdService?  Service  { get; set; }
 
         #endregion
 

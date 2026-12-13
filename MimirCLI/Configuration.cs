@@ -22,7 +22,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
     /// The defaults of this file server.
     ///
     /// Everything the server needs lives here in the repository - there are NO environment variables
-    /// to set on the host. To change a default for good, edit the values below and rebuild; to change
+    /// to set on the host (systemd's own, which say that it started the server, aside). To change a default for good, edit the values below and rebuild; to change
     /// one for a single start, the switches (-h lists them) override the most common ones without
     /// writing them anywhere. What changes while the server runs - logins and mounts - is kept in
     /// the config/ folder and changed at the server's prompt; see <see cref="ServerSettings.ConfigDirectory"/>.
@@ -73,6 +73,29 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
         #endregion
 
+        #region The command line over SSH
+
+        /// <summary>
+        /// Serve the command line over SSH as well - the way to it for a server that runs as a
+        /// service, without a console to type at. Keys only, and only for the logins of
+        /// <see cref="AdminGroup"/>.
+        /// </summary>
+        public const Boolean   EnableSSH                = true;
+
+        /// <summary>
+        /// The SSH port. Not 22, which the machine's own sshd has; SFTP comes on this port as well,
+        /// in a later step.
+        /// </summary>
+        public const UInt16    SSHPort                  = 8022;
+
+        /// <summary>
+        /// The address the SSH port is bound on: "localhost" - the command line is for the machine's
+        /// own administrators, from elsewhere through an ssh tunnel - "any", or one address.
+        /// </summary>
+        public const String    SSHListenAddress         = "localhost";
+
+        #endregion
+
         #region The first start
 
         /// <summary>
@@ -82,8 +105,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         public const String    FirstAccountName         = "admin";
 
         /// <summary>
-        /// The group the first login is put into. Nothing in the virtual file system is special about
-        /// it: it is simply the group a mount of everybody's private directories would be granted to.
+        /// The group the first login is put into. Its logins get the command line over SSH; nothing in
+        /// the virtual file system is special about it - it is simply the group a mount of everybody's
+        /// private directories would be granted to.
         /// </summary>
         public const String    AdminGroup               = "admins";
 

@@ -57,8 +57,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
                    DataDirectory    = Path.Combine(directory, "data"),
                    ListenAddress    = "localhost",
                    Port             = 0,
+                   SSHPort          = 0,
                    UseTLS           = UseTLS,
-                   ConsoleLogLevel  = null
+                   ConsoleLogLevel  = null,
+                   // At a terminal, whatever started the test run.
+                   Service          = Systemd.SystemdService.None
                };
 
         private static MimirInstance New(ServerSettings Settings)
@@ -163,7 +166,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
             var lines = Banner.Lines(instance);
 
             // Paths are as long as they are; everything else is wrapped.
-            Assert.That(lines.Where(line => line.Length > Usage.Width && !line.Contains(directory)), Is.Empty);
+            Assert.That(lines.Where(line => line.Length > Usage.Width && !line.Contains(directory) && !line.Contains("SHA256:")), Is.Empty);
             Assert.That(lines.Any(line => line.Contains("Read this")), Is.True);
 
         }

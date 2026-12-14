@@ -116,6 +116,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         public String     SSHKeysDirectory
             => Path.Combine(ConfigDirectory, "ssh", "authorized");
 
+        /// <summary>The logins' one-time password secrets: one JSON file per login.</summary>
+        public String     TotpDirectory
+            => Path.Combine(ConfigDirectory, "totp");
+
         /// <summary>The other servers this one replicates with, and the secrets it shares with them.</summary>
         public String     PeersFilePath
             => Path.Combine(ConfigDirectory, "peers.json");

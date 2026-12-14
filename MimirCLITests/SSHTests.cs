@@ -212,6 +212,47 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
 
         [Test]
         [CancelAfter(30_000)]
+        public async Task AOneTimePasswordSecret_IsMadeAtTheCommandLine_AndSignsIn(CancellationToken CancellationToken)
+        {
+
+            var console = new MimirCLI(instance);
+            var user    = new UserCommand(console);
+
+            async Task<String> Run(params String[] Words)
+                => String.Join("\n", await user.Execute(Words, CancellationToken));
+
+            Assert.That(await Run("user", "totp", "admin"),         Does.Contain("has no one-time password secret"));
+
+            var made    = await Run("user", "totp", "admin", "new");
+            var secret  = instance.Totp.Of("admin")!.SharedSecret;
+
+            Assert.That(made,                                       Does.Contain($"  {secret}"));
+            Assert.That(made,                                       Does.Contain("account admin --totp"));
+            Assert.That(await Run("user", "totp", "admin"),         Does.Contain("has a one-time password secret").And.Not.Contain(secret), "shown once");
+
+            // Over SSH, as keyboard-interactive.
+            await using (var client = await SSHClient.Connect("127.0.0.1",
+                                                              IPPort.Parse(instance.SSH!.Port),
+                                                              new SSHClientOptions {
+                                                                  Username             = User_Id.Parse("admin"),
+                                                                  KeyboardInteractive  = HermodTotpKeyboardInteractive.Answer(instance.Totp.Of("admin")!),
+                                                                  VerifyHostKey        = blob => instance.SSH.HostKey.EndsWith(SshFingerprint.Sha256(blob))
+                                                              },
+                                                              CancellationToken))
+                Assert.That(client, Is.Not.Null);
+
+            Assert.That(await Run("user", "totp", "admin", "remove"), Does.Contain("Took the one-time password secret"));
+            Assert.That(await Run("user", "totp", "admin", "remove"), Does.Contain("has no one-time password secret"));
+
+            Assert.That(await Run("user", "add", "bob", "bobs-password"), Does.Contain("'bob'"));
+            await Run("user", "totp", "bob", "new");
+            Assert.That(await Run("user", "remove", "bob"),               Does.Contain("its one-time password secret"));
+            Assert.That(instance.Totp.Of("bob"),                          Is.Null);
+
+        }
+
+        [Test]
+        [CancelAfter(30_000)]
         public async Task EveryLoginWithAKey_GetsItsFilesOverSftp(CancellationToken CancellationToken)
         {
 

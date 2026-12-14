@@ -113,6 +113,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// <summary>The logins' SSH keys - kept with SSH off as well.</summary>
         public SshKeys                SSHKeys                   { get; }
 
+        /// <summary>
+        /// The logins' one-time password secrets.
+        /// </summary>
+        public TotpSecrets            Totp                      { get; }
+
         /// <summary>The links for people without a login.</summary>
         public Shares                 Shares                    { get; }
 
@@ -156,6 +161,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             this.Settings  = Settings;
             this.Logger    = Logger;
             this.SSHKeys   = new SshKeys(Settings.SSHKeysDirectory);
+            this.Totp      = new TotpSecrets(Settings.TotpDirectory);
             this.Shares    = new Shares(Settings.SharesFilePath);
 
             Directory.CreateDirectory(Settings.ConfigDirectory);
@@ -231,7 +237,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                          Shares,
                                          new ReplicationLog(Settings.ReplicationDirectory),
                                          new Peers(Settings.PeersFilePath),
-                                         Logger);
+                                         Logger,
+                                         Totp: Totp);
 
             #endregion
 
@@ -327,6 +334,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 SSH = await MimirSshServer.Start(new MimirSshServerOptions {
                                                      FileSystem     = FileSystem,
                                                      Keys           = SSHKeys,
+                                                     Totp           = Totp,
                                                      HostKey        = await LoadOrCreateHostKey(),
                                                      ListenAddress  = SSHListenAddress(Settings.SSHListenAddress)
                                                                           ?? throw new ArgumentException($"'{Settings.SSHListenAddress}' is no address to listen on."),

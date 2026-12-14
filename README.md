@@ -154,6 +154,13 @@ certificate; the client shows the one it was given, to compare. One server is
 enough: the client learns the others it replicates
 with (`peer`) and goes on with them when this one is down.
 
+The client can also keep no password at all:
+- `account bob --key <private key file>` signs in with one of bob's SSH keys
+  (`user keys bob add ...`).
+- `account bob --totp` signs in with time-based one-time passwords of a
+  secret that `user totp bob new` makes here and shows once. The same secret
+  also signs in over SSH, as keyboard-interactive.
+
 ## The command line over SSH
 
 The same command line is served over SSH, on the loopback, port 8022 — the way

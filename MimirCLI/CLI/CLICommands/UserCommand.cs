@@ -46,7 +46,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// </summary>
         public const String CommandName = "user";
 
-        private static readonly String[] subcommands = [ "list", "add", "passwd", "groups", "keys", "quota", "remove" ];
+        private static readonly String[] subcommands = [ "list", "add", "passwd", "groups", "keys", "totp", "quota", "remove" ];
 
         #endregion
 
@@ -64,7 +64,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 return [];
 
             var what          = Arguments[1].ToLowerInvariant();
-            var needsAccount  = what is "passwd" or "groups" or "keys" or "quota" or "remove";
+            var needsAccount  = what is "passwd" or "groups" or "keys" or "totp" or "quota" or "remove";
 
             if (Arguments.Length == 2)
                 return needsAccount
@@ -72,9 +72,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                            : MimirCLI.CompleteWord(CommandName, Arguments[1], subcommands);
 
             if (Arguments.Length == 3 && needsAccount)
-                return Logins().Contains(Arguments[2]) && what == "keys"
-                           ? MimirCLI.CompleteNext($"{CommandName} {what} {Arguments[2]}", [ "add", "remove" ])
+                return Logins().Contains(Arguments[2]) && what is "keys" or "totp"
+                           ? MimirCLI.CompleteNext($"{CommandName} {what} {Arguments[2]}", what == "keys" ? [ "add", "remove" ] : [ "new", "remove" ])
                            : MimirCLI.CompleteWord($"{CommandName} {what}", Arguments[2], Logins());
+
+            if (Arguments.Length == 4 && what == "totp")
+                return MimirCLI.CompleteWord($"{CommandName} {what} {Arguments[2]}", Arguments[3], [ "new", "remove" ]);
 
             if (Arguments.Length == 4 && what == "quota")
                 return MimirCLI.CompleteWord($"{CommandName} {what} {Arguments[2]}", Arguments[3], [ "none" ]);
@@ -245,6 +248,60 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
                     }
 
+                    case "totp" when Arguments.Length == 3:
+                    {
+
+                        var login = Arguments[2];
+
+                        if (accounts.Find(login) is null)
+                            return [ $"There is no login '{login}'." ];
+
+                        return [ cli.Server.Totp.Of(login) is not null
+                                     ? $"'{login}' has a one-time password secret: a client signs in with time-based one-time passwords of it - over HTTPS, and over SSH. " +
+                                       $"'user totp {login} new' makes another one in its place; 'user totp {login} remove' takes it away."
+                                     : $"'{login}' has no one-time password secret. 'user totp {login} new' makes one." ];
+
+                    }
+
+                    case "totp" when Arguments.Length == 4 && Arguments[3].Equals("new", StringComparison.OrdinalIgnoreCase):
+                    {
+
+                        var login = Arguments[2];
+
+                        if (accounts.Find(login) is null)
+                            return [ $"There is no login '{login}'." ];
+
+                        var had    = cli.Server.Totp.Of(login) is not null;
+                        var config = cli.Server.Totp.Generate(login);
+
+                        cli.Server.Logger.Log(LogLevel.Info, $"{cli.Who} made a new one-time password secret for the login '{login}'.");
+
+                        return [
+                            $"A new one-time password secret for '{login}'" + (had ? ", in place of the one it had: what signed in with that does not any more." : ".") +
+                            " It is shown this once - hand it over the way a password is handed over:",
+                            "",
+                            $"  {config.SharedSecret}",
+                            "",
+                            $"A sync client takes it with 'account {login} --totp', and asks for it. What goes over the network is made of it anew every " +
+                            "30 seconds, and is good for a minute and a half at most. The other servers get it with the replication."
+                        ];
+
+                    }
+
+                    case "totp" when Arguments.Length == 4 && Arguments[3].Equals("remove", StringComparison.OrdinalIgnoreCase):
+                    {
+
+                        var login = Arguments[2];
+
+                        if (!cli.Server.Totp.Remove(login))
+                            return [ $"'{login}' has no one-time password secret." ];
+
+                        cli.Server.Logger.Log(LogLevel.Info, $"{cli.Who} took the one-time password secret from the login '{login}'.");
+
+                        return [ $"Took the one-time password secret from '{login}': its one-time passwords sign in nowhere any more." ];
+
+                    }
+
                     case "quota" when Arguments.Length is 3 or 4:
                     {
 
@@ -293,9 +350,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                             return [ $"There is no login '{login}'." ];
 
                         var keys    = cli.Server.SSHKeys.RemoveAll(login);
+                        var totp    = cli.Server.Totp.Remove(login);
                         var shares  = cli.Server.Shares.RemoveAll(login);
                         var locks   = cli.Server.FileSystem.Locks.RemoveAll(login);
                         var also    = (keys   > 0 ? $", its {keys} SSH key(s)"      : "") +
+                                      (totp       ? ", its one-time password secret" : "") +
                                       (shares > 0 ? $", its {shares} shared link(s)" : "") +
                                       (locks  > 0 ? $", its {locks} WebDAV lock(s)"  : "");
 
@@ -326,9 +385,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         public override String Help()
 
             => $"{CommandName} [list | add <login> [<password>] | passwd <login> [<password>] | groups <login> [<group>...] | " +
-               $"keys <login> [add <public key> | remove <fingerprint>] | quota <login> [<size> | none] | remove <login>] - " +
+               $"keys <login> [add <public key> | remove <fingerprint>] | totp <login> [new | remove] | quota <login> [<size> | none] | remove <login>] - " +
                 "the logins; without a password one is made up and shown once; 'groups' with groups replaces the ones the login is in; " +
                $"'keys' are its SSH keys - the logins of @{Configuration.AdminGroup} get the command line over SSH with them; " +
+                "'totp new' makes the secret of its time-based one-time passwords, for HTTPS and SSH, and shows it once; " +
                 "'quota' is how much it may keep in its private directory: 500M, 10G, or none";
 
         #endregion

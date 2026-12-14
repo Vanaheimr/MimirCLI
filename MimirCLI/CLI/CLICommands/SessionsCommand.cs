@@ -110,7 +110,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                      .. all.Select(session => $"  {session.Login,-20} from {session.RemoteAddress,-18} " +
                                                               $"since {session.Created.ToLocalTime():yyyy-MM-dd HH:mm}, " +
                                                               $"last seen {session.LastSeen.ToLocalTime():yyyy-MM-dd HH:mm}, " +
-                                                              $"until {sessions.Expires(session).ToLocalTime():yyyy-MM-dd HH:mm}")
+                                                              $"until {sessions.Expires(session).ToLocalTime():yyyy-MM-dd HH:mm}" +
+                                                              // A sync client, signed in with an SSH key in place of a password.
+                                                              (session.KeyBlob is Byte[] key ? $", with the SSH key {Hermod.SSH.SshFingerprint.Sha256(key)}" : ""))
                                  ],
                         .. cli.Server.SSH is null
                                ? []

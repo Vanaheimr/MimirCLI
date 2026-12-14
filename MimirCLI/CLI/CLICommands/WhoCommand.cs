@@ -25,8 +25,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 {
 
     /// <summary>
-    /// Who is at the command line now: the sessions over SSH - login, where
-    /// from, which key, since when - and which of them is the one asking.
+    /// Who is signed in over SSH now: the sessions at the command line and
+    /// those of SFTP - login, where from, which key, since when - and which of
+    /// them is the one asking.
     /// </summary>
     /// <param name="CLI">The command line.</param>
     public class WhoCommand(MimirCLI CLI) : ACLICommand<MimirCLI>(CLI),
@@ -68,7 +69,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
             return Task.FromResult<String[]>([
                 $"{sessions.Count} session(s) over SSH:",
-                .. sessions.Select(session => $"  {session.Id,3}  {session.Login,-16} from {session.From}, since {session.Since.ToLocalTime():HH:mm:ss} " +
+                .. sessions.Select(session => $"  {session.Id,3}  {session.Login,-16} {(session.Kind == "sftp" ? "SFTP " : "shell")}  from {session.From}, since {session.Since.ToLocalTime():HH:mm:ss} " +
                                               $"({StatusCommand.Describe(DateTimeOffset.UtcNow - session.Since)})" +
                                               (session.Key is not null ? $", key {session.Key}" : "") +
                                               (cli.Session == session ? "  <- you" : ""))
@@ -82,7 +83,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
         public override String Help()
 
-            => $"{CommandName} - who is signed in to the command line over SSH; 'sessions end <login>' ends theirs";
+            => $"{CommandName} - who is signed in over SSH, to the command line or to the files over SFTP; 'sessions end <login>' ends theirs";
 
         #endregion
 

@@ -80,11 +80,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                                                          $"or one address (default: {Configuration.ListenAddress})")) yield return line;
             yield return "";
 
-            yield return "The command line over SSH - for the logins of @" + Configuration.AdminGroup + ", with a key:";
+            yield return "SSH - SFTP for every login with a key, the command line for @" + Configuration.AdminGroup + ":";
             foreach (var line in Switch("--ssh-port <number>",           $"the SSH port (default: {Configuration.SSHPort}; 0 for one the system picks)")) yield return line;
             foreach (var line in Switch("--ssh-listen <address>",         "'localhost' for this machine only, 'any' or one address " +
                                                                          $"(default: {Configuration.SSHListenAddress})")) yield return line;
-            foreach (var line in Switch("--no-ssh",                       "the console alone")) yield return line;
+            foreach (var line in Switch("--no-ssh",                       "neither SFTP nor the command line over SSH: the console alone")) yield return line;
             foreach (var line in Switch("--authorize-ssh-key <login>=<file.pub>",
                                                                           "let the login in with the public key in the file - kept in the configuration " +
                                                                           "folder from then on; may be given more than once")) yield return line;

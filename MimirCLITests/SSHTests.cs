@@ -204,9 +204,36 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
 
             Assert.That(await Run("user", "add", "bob", "bobs-password"), Does.Contain("'bob'"));
             Assert.That(await Run([ "user", "keys", "bob", "add", .. line.Split(' ') ]), Does.Contain("may sign in"));
-            Assert.That(await Run("user", "keys", "bob"),                                 Does.Contain("not in @admins"));
+            Assert.That(await Run("user", "keys", "bob"),                                 Does.Contain("not in @admins, so not to the command line"));
             Assert.That(await Run("user", "remove", "bob"),                               Does.Contain("its 1 SSH key(s)"));
             Assert.That(instance.SSHKeys.Of("bob"),                                       Is.Empty);
+
+        }
+
+        [Test]
+        [CancelAfter(30_000)]
+        public async Task EveryLoginWithAKey_GetsItsFilesOverSftp(CancellationToken CancellationToken)
+        {
+
+            var console  = new MimirCLI(instance);
+            var bobKey   = SshHostKey.GenerateEd25519();
+
+            Assert.That(String.Join("\n", await new UserCommand(console).Execute([ "user", "add", "bob", "bobs-password" ], CancellationToken)), Does.Contain("'bob'"));
+            Assert.That(String.Join("\n", await new UserCommand(console).Execute([ "user", "keys", "bob", "add", .. SshPublicKey.FromHostKey(bobKey, "bob").ToAuthorizedKeyLine().Split(' ') ], CancellationToken)),
+                        Does.Contain("to its files over SFTP; the command line is for @admins"));
+
+            Assert.That(String.Join("\n", Banner.Lines(instance)), Does.Contain($"sftp -P {instance.SSH!.Port} ").And.Contain("with a key: admin, bob"));
+
+            await using var client  = await Connect("bob", bobKey, CancellationToken);
+            await using var sftp    = await client.OpenSFTPClient(CancellationToken);
+
+            await sftp.UploadAsync("notes.txt", "notes"u8.ToArray(), CancellationToken);
+
+            Assert.Multiple(async () => {
+                Assert.That(File.ReadAllText(Path.Combine(instance.Settings.DataDirectory, "homes", "bob", "notes.txt")), Is.EqualTo("notes"));
+                Assert.That(String.Join("\n", await new WhoCommand(console).Execute([ "who" ], CancellationToken)),           Does.Contain("bob").And.Contain("SFTP"));
+                Assert.That(String.Join("\n", await new SessionsCommand(console).Execute([ "sessions" ], CancellationToken)), Does.Contain("the files over SFTP"));
+            });
 
         }
 

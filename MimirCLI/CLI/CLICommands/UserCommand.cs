@@ -199,7 +199,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                                   (key.Options.Count > 0 ? $"  [{String.Join(",", key.Options)}]" : "")),
                             .. account.IsIn(Configuration.AdminGroup)
                                    ? Array.Empty<String>()
-                                   : [ $"It is not in @{Configuration.AdminGroup}, so they let it in to nothing yet." ]
+                                   : [ $"They let it in to its files over SFTP; it is not in @{Configuration.AdminGroup}, so not to the command line." ]
                         ];
 
                     }
@@ -209,7 +209,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
                         var login = Arguments[2];
 
-                        if (accounts.Find(login) is null)
+                        if (accounts.Find(login) is not Account account)
                             return [ $"There is no login '{login}'." ];
 
                         if (!cli.Server.SSHKeys.TryAuthorize(login, String.Join(" ", Arguments[4..]), out var added, out var refused))
@@ -221,7 +221,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                         foreach (var fingerprint in added)
                             cli.Server.Logger.Log(LogLevel.Info, $"{cli.Who} gave the login '{login}' the SSH key {fingerprint}.");
 
-                        return [ $"'{login}' may sign in over SSH with {String.Join(", ", added)} now." ];
+                        return [ $"'{login}' may sign in over SSH with {String.Join(", ", added)} now" +
+                                 (account.IsIn(Configuration.AdminGroup) ? " - to its files over SFTP, and to the command line." : $" - to its files over SFTP; the command line is for @{Configuration.AdminGroup}.") ];
 
                     }
 

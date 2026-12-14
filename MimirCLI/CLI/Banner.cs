@@ -79,16 +79,24 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             if (Server.SSH is MimirSshServer ssh)
             {
 
-                var keyed = Server.SSHKeys.LoginsWithKeys().
-                                           Where (login => Server.Accounts.Find(login)?.IsIn(Configuration.AdminGroup) == true).
-                                           ToArray();
+                var keyed   = Server.SSHKeys.LoginsWithKeys().
+                                             Where (login => Server.Accounts.Find(login) is not null).
+                                             ToArray();
+
+                var admins  = keyed.Where(login => Server.Accounts.Find(login)?.IsIn(Configuration.AdminGroup) == true).
+                                    ToArray();
 
                 Add("SSH",         $"{Server.SSHCommand} - the command line\n" +
                                    $"listening on {settings.SSHListenAddress}, host key\n" +
                                    $"{ssh.HostKey}\n" +
-                                   (keyed.Length == 0
+                                   (admins.Length == 0
                                         ? $"no login of @{Configuration.AdminGroup} has a key yet:\n'user keys <login> add <public key>'"
-                                        : $"with a key: {String.Join(", ", keyed)}"));
+                                        : $"with a key: {String.Join(", ", admins)}"));
+
+                Add("SFTP",        $"{Server.SFTPCommand} - the files\n" +
+                                   (keyed.Length == 0
+                                        ? "for every login with a key - none has one yet"
+                                        : $"for every login with a key: {String.Join(", ", keyed)}"));
 
             }
             else

@@ -126,6 +126,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         public String                 SSHCommand
             => $"ssh -p {SSH?.Port ?? Settings.SSHPort} <login>@{(Settings.SSHListenAddress is "localhost" or "any" ? "127.0.0.1" : Settings.SSHListenAddress)}";
 
+        /// <summary>Where the files are reached over SFTP, as sftp is told it.</summary>
+        public String                 SFTPCommand
+            => $"sftp -P {SSH?.Port ?? Settings.SSHPort} <login>@{(Settings.SSHListenAddress is "localhost" or "any" ? "127.0.0.1" : Settings.SSHListenAddress)}";
+
         /// <summary>When it was started.</summary>
         public DateTimeOffset         StartedAt                 { get; private set; }
 

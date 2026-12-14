@@ -14,14 +14,14 @@ CLIs: defaults in code ([`Configuration.cs`](MimirCLI/Configuration.cs)),
 switches for one start, a banner that says what matters, and a command line
 with Tab completion while the server runs.
 
-> **Status: phases 1 to 7 of the work plan.** The server keeps logins, mounts
+> **Status: phases 1 to 8 of the work plan.** The server keeps logins, mounts
 > and the virtual file system, speaks its HTTP API over HTTPS — see [the
 > API](libs/Mimir/README.md#the-http-api) — and has a file browser for it:
 > signing in, folders, uploads by drag and drop with progress, previews,
 > renaming, deleting, and links for people without a login. The same files
-> are a network drive over WebDAV. Its command line is served over SSH as
-> well, and it runs as a systemd service. SFTP and sync come next. Not for
-> the Internet yet.
+> are a network drive over WebDAV, and every login with a key gets them over
+> SFTP. Its command line is served over SSH as well, and it runs as a systemd
+> service. Sync comes next. Not for the Internet yet.
 
 ## Run it
 
@@ -110,6 +110,27 @@ A program that has a file open keeps it locked — for others, and for the
 file browser. A lock it leaves behind ends by itself within an hour;
 `locks remove` at the prompt ends it at once.
 
+## Over SFTP
+
+Every login with a key gets its files over SFTP, on the SSH port — the same
+files, rights and locks as in the browser and over WebDAV. The administrator
+gives it the key, at the prompt or over SSH:
+
+```powershell
+user keys bob add ssh-ed25519 AAAA... bob@laptop
+```
+
+```powershell
+sftp -P 8022 bob@127.0.0.1
+```
+
+WinSCP, FileZilla, rclone and sshfs take the same. A client begins in `/home`,
+the login's private directory; `/` shows the mounts it may see. A file being
+uploaded becomes the file when it is complete; an upload that breaks off
+leaves the old one as it was. `--ssh-listen any` lets other machines in —
+passwords are not taken over SSH, only keys. See [the
+rules](libs/Mimir/README.md#sftp).
+
 ## The command line over SSH
 
 The same command line is served over SSH, on the loopback, port 8022 — the way
@@ -129,7 +150,8 @@ ssh shows the host key's fingerprint the first time; the banner shows the same.
 `quit` or Ctrl+D leaves, and the server keeps running. Each session has a log
 of its own (`log` there changes it alone), `who` lists who is signed in. A
 login taken out of `@admins`, removed, or whose key is taken loses its session
-at once. `--ssh-listen any` serves it on every address, `--no-ssh` not at all.
+at once. `--ssh-listen any` serves it on every address, `--no-ssh` neither it
+nor SFTP.
 
 ## As a systemd service
 
@@ -149,13 +171,13 @@ journal. See [docs/systemd.md](docs/systemd.md).
 | `status` | since when it runs, where it answers, its logins, mounts, sessions, shared links and locks |
 | `config` | the banner once more |
 | `user list` / `add <login> [<pw>]` / `passwd <login> [<pw>]` / `groups <login> [<group>…]` / `remove <login>` | the logins; without a password one is made up and shown once; `remove` takes their SSH keys, links and locks along |
-| `user keys <login>` / `keys <login> add <public key>` / `keys <login> remove <fingerprint>` | a login's SSH keys |
+| `user keys <login>` / `keys <login> add <public key>` / `keys <login> remove <fingerprint>` | a login's SSH keys — for SFTP, and for the command line where it is in `@admins` |
 | `mount list` / `add <path> <dir>` / `remove <path>` / `grant <path> <login\|@group\|*> r\|rw\|none` | the shared directories and who may read or write them |
 | `ls <login> [<path>]` | what a login sees in the virtual file system |
 | `locks` / `locks remove <id>` | the WebDAV locks — what is held open, by whom, for how long — and ending one that is in the way |
 | `share list` / `add <login> <path> [<days>\|never] [<pw>]` / `remove <id>` | the links for people without a login; `add` makes one of the login's, for 7 days unless told otherwise, and shows it once |
 | `sessions list` / `end <login>` | the browsers signed in and the sessions over SSH, and signing a login out of all of them |
-| `who` | who is at the command line over SSH, and which session is yours |
+| `who` | who is signed in over SSH — at the command line or over SFTP — and which session is yours |
 | `log [debug\|info\|warning\|error\|off]` | how much of the log the console — or this SSH session — shows |
 | `help`, `history`, `quit` | from Styx; Ctrl+C and SIGTERM stop the server too |
 
@@ -181,7 +203,7 @@ a copy.
 | Path | What |
 |------|------|
 | `MimirCLI/` | the program: switches, banner, wiring (`MimirInstance.cs`), the commands in `CLI/CLICommands/`, the command line over SSH in `SSH/`, systemd in `Systemd/` |
-| `MimirCLITests/` | its tests: switches, first start, HTTPS, WebDAV, SSH, systemd, the commands |
+| `MimirCLITests/` | its tests: switches, first start, HTTPS, WebDAV, SSH, SFTP, systemd, the commands |
 | `docs/` | [running it under systemd](docs/systemd.md) |
 | `libs/Mimir/` | the server library and its web frontend — submodule |
 | `libs/Hermod/` | HTTP, TLS, SSH, SFTP — submodule |

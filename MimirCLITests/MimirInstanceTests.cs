@@ -225,6 +225,14 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
             Assert.That(await Run("user", "add", "Bad Name"), Does.Not.Contain("password"));
             Assert.That(await Run("user", "groups", "alice", "family"), Does.Contain("@family"));
 
+            Assert.That(await Run("user", "quota", "alice", "1.5G"),  Does.Contain("may keep 1.5 GiB").And.Contain("keeps 0 bytes"));
+            Assert.That(instance.Accounts.Find("alice")!.Quota,       Is.EqualTo(1536L * 1024 * 1024));
+            Assert.That(await Run("user", "list"),                    Does.Contain("quota 1.5 GiB"));
+            Assert.That(await Run("user", "quota", "alice", "lots"),  Does.Contain("no size"));
+            Assert.That(await Run("user", "quota", "alice", "none"),  Does.Contain("as much"));
+            Assert.That(instance.Accounts.Find("alice")!.Quota,       Is.Null);
+            Assert.That(await Run("user", "quota", "nobody"),         Does.Contain("no login"));
+
             var team = Path.Combine(directory, "team");
             Directory.CreateDirectory(team);
 

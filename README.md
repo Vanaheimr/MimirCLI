@@ -172,6 +172,7 @@ journal. See [docs/systemd.md](docs/systemd.md).
 | `config` | the banner once more |
 | `user list` / `add <login> [<pw>]` / `passwd <login> [<pw>]` / `groups <login> [<group>…]` / `remove <login>` | the logins; without a password one is made up and shown once; `remove` takes their SSH keys, links and locks along |
 | `user keys <login>` / `keys <login> add <public key>` / `keys <login> remove <fingerprint>` | a login's SSH keys — for SFTP, and for the command line where it is in `@admins` |
+| `user quota <login> [<size>\|none]` | how much a login may keep in its private directory — `500M`, `10G`, `1.5T` — and how much it keeps |
 | `mount list` / `add <path> <dir>` / `remove <path>` / `grant <path> <login\|@group\|*> r\|rw\|none` | the shared directories and who may read or write them |
 | `ls <login> [<path>]` | what a login sees in the virtual file system |
 | `locks` / `locks remove <id>` | the WebDAV locks — what is held open, by whom, for how long — and ending one that is in the way |

@@ -26,7 +26,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
     /// <summary>
     /// The logins: list them, add one, give one a new password, put one into
-    /// groups, give one SSH keys, remove one.
+    /// groups, give one SSH keys, set how much one may keep, remove one.
     /// </summary>
     /// <remarks>
     /// Without a password one is made up and shown once. That is the way to
@@ -46,7 +46,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// </summary>
         public const String CommandName = "user";
 
-        private static readonly String[] subcommands = [ "list", "add", "passwd", "groups", "keys", "remove" ];
+        private static readonly String[] subcommands = [ "list", "add", "passwd", "groups", "keys", "quota", "remove" ];
 
         #endregion
 
@@ -64,7 +64,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 return [];
 
             var what          = Arguments[1].ToLowerInvariant();
-            var needsAccount  = what is "passwd" or "groups" or "keys" or "remove";
+            var needsAccount  = what is "passwd" or "groups" or "keys" or "quota" or "remove";
 
             if (Arguments.Length == 2)
                 return needsAccount
@@ -75,6 +75,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 return Logins().Contains(Arguments[2]) && what == "keys"
                            ? MimirCLI.CompleteNext($"{CommandName} {what} {Arguments[2]}", [ "add", "remove" ])
                            : MimirCLI.CompleteWord($"{CommandName} {what}", Arguments[2], Logins());
+
+            if (Arguments.Length == 4 && what == "quota")
+                return MimirCLI.CompleteWord($"{CommandName} {what} {Arguments[2]}", Arguments[3], [ "none" ]);
 
             if (Arguments.Length == 4 && what == "keys")
                 return MimirCLI.CompleteWord($"{CommandName} {what} {Arguments[2]}", Arguments[3], [ "add", "remove" ]);
@@ -94,9 +97,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         public override Task<String[]> Execute(String[]           Arguments,
                                                CancellationToken  CancellationToken)
 
-            => Task.FromResult(Run(Arguments));
+            => Run(Arguments, CancellationToken);
 
-        private String[] Run(String[] Arguments)
+        private async Task<String[]> Run(String[]           Arguments,
+                                         CancellationToken  CancellationToken)
         {
 
             var accounts  = cli.Server.Accounts;
@@ -117,6 +121,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                             $"{accounts.Count} login(s) in {accounts.FilePath}:",
                             .. accounts.All.Select(account => $"  {account.Login,-20} " +
                                                               (account.Groups.Count > 0 ? String.Join(" ", account.Groups.Select(group => $"@{group}")) : "no groups") +
+                                                              (account.Quota is Int64 quota ? $"  quota {Sizes.Format(quota)}" : "") +
                                                               (account.Password is null ? "  <- no password, cannot sign in" : ""))
                         ];
 
@@ -240,6 +245,45 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
                     }
 
+                    case "quota" when Arguments.Length is 3 or 4:
+                    {
+
+                        var login = Arguments[2];
+
+                        if (accounts.Find(login) is not Account account)
+                            return [ $"There is no login '{login}'." ];
+
+                        Int64? quota = account.Quota;
+
+                        if (Arguments.Length == 4)
+                        {
+
+                            if (Arguments[3].Equals("none", StringComparison.OrdinalIgnoreCase))
+                                quota = null;
+
+                            else if (Sizes.TryParse(Arguments[3], out var bytes))
+                                quota = bytes;
+
+                            else
+                                return [ $"'{Arguments[3]}' is no size: 500M, 10G, 1.5T - or 'none' for as much as the disk holds." ];
+
+                            accounts.SetQuota(login, quota);
+
+                            cli.Server.Logger.Log(LogLevel.Info, quota is Int64 set
+                                                                     ? $"{cli.Who} gave the login '{login}' a quota of {Sizes.Format(set)}."
+                                                                     : $"{cli.Who} took the quota of the login '{login}' away.");
+
+                        }
+
+                        var used = await cli.Server.FileSystem.Quotas.UsedAsync(login, CancellationToken);
+
+                        return [ quota is Int64 limit
+                                     ? $"'{login}' may keep {Sizes.Format(limit)} in its private directory, and keeps {Sizes.Format(used)} there ({Percent(used, limit)})." +
+                                       (used > limit ? " That is more: it can replace and remove files, and add none until it is less." : "")
+                                     : $"'{login}' may keep as much in its private directory as the disk holds, and keeps {Sizes.Format(used)} there." ];
+
+                    }
+
                     case "remove" when Arguments.Length == 3:
                     {
 
@@ -282,9 +326,20 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         public override String Help()
 
             => $"{CommandName} [list | add <login> [<password>] | passwd <login> [<password>] | groups <login> [<group>...] | " +
-               $"keys <login> [add <public key> | remove <fingerprint>] | remove <login>] - " +
+               $"keys <login> [add <public key> | remove <fingerprint>] | quota <login> [<size> | none] | remove <login>] - " +
                 "the logins; without a password one is made up and shown once; 'groups' with groups replaces the ones the login is in; " +
-               $"'keys' are its SSH keys - the logins of @{Configuration.AdminGroup} get the command line over SSH with them";
+               $"'keys' are its SSH keys - the logins of @{Configuration.AdminGroup} get the command line over SSH with them; " +
+                "'quota' is how much it may keep in its private directory: 500M, 10G, or none";
+
+        #endregion
+
+        #region (private static) Percent(Used, Limit)
+
+        private static String Percent(Int64 Used, Int64 Limit)
+
+            => Limit > 0
+                   ? $"{Math.Round(100.0 * Used / Limit):0}%"
+                   : "all of it";
 
         #endregion
 

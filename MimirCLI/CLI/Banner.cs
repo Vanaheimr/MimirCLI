@@ -120,7 +120,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             Add("TLS certificate", Server.Certificate is { } certificate
                                        ? $"{certificate.GetNameInfo(X509NameType.SimpleName, false)}" +
                                          $"{(Server.CertificateSelfSigned ? ", self-signed" : "")}, " +
-                                         $"valid until {certificate.NotAfter:yyyy-MM-dd}"
+                                         $"valid until {certificate.NotAfter:yyyy-MM-dd}" +
+                                         // What a sync client and a peer pin, where nobody vouches for it.
+                                         (Server.CertificateSelfSigned && Server.CertificateFingerprint is String sha256
+                                              ? $"\nSHA-256 {sha256}"
+                                              : "")
                                        : "none - plain HTTP (--no-tls)");
 
             Add("replication",     Server.Replication.Peers.All.Count == 0

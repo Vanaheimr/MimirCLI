@@ -14,7 +14,7 @@ CLIs: defaults in code ([`Configuration.cs`](MimirCLI/Configuration.cs)),
 switches for one start, a banner that says what matters, and a command line
 with Tab completion while the server runs.
 
-> **Status: phases 1 to 12 of the work plan.** The server keeps logins, mounts
+> **Status: phases 1 to 13 of the work plan.** The server keeps logins, mounts
 > and the virtual file system, speaks its HTTP API over HTTPS — see [the
 > API](libs/Mimir/README.md#the-http-api) — and has a file browser for it:
 > signing in, folders, uploads by drag and drop with progress, previews,
@@ -24,8 +24,9 @@ with Tab completion while the server runs.
 > service. Two or more servers keep each other alike (`peer`), and the
 > library of the sync clients, [MimirSyncClient](libs/Mimir/README.md#the-sync-clients),
 > keeps a folder alike with them, going to another server when its own is
-> down. The client programs for Windows, macOS and Linux come next. Not for
-> the Internet yet.
+> down. The program around it, [MimirSyncClientCLI](https://github.com/Vanaheimr/MimirSyncClientCLI),
+> keeps folders of a computer alike with the servers on Windows, macOS and
+> Linux, in the background from sign-in on. Not for the Internet yet.
 
 ## Run it
 
@@ -134,6 +135,24 @@ uploaded becomes the file when it is complete; an upload that breaks off
 leaves the old one as it was. `--ssh-listen any` lets other machines in —
 passwords are not taken over SSH, only keys. See [the
 rules](libs/Mimir/README.md#sftp).
+
+## Synced folders
+
+[MimirSyncClientCLI](https://github.com/Vanaheimr/MimirSyncClientCLI) keeps a
+folder of a computer alike with the login's `/home`, or with any path it may
+write. It is set up at its own prompt, once:
+
+```text
+mimir-sync> server add https://localhost:8443/ <sha-256>
+mimir-sync> account bob
+mimir-sync> folder add D:\Mimir
+mimir-sync> autostart on
+```
+
+The SHA-256 is the one this server's banner shows for its self-signed
+certificate; the client shows the one it was given, to compare. One server is
+enough: the client learns the others it replicates
+with (`peer`) and goes on with them when this one is down.
 
 ## The command line over SSH
 

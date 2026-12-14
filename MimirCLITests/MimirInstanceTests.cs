@@ -165,9 +165,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
 
             var lines = Banner.Lines(instance);
 
-            // Paths are as long as they are; everything else is wrapped.
-            Assert.That(lines.Where(line => line.Length > Usage.Width && !line.Contains(directory) && !line.Contains("SHA256:")), Is.Empty);
+            // Paths and fingerprints are as long as they are; everything else is wrapped.
+            Assert.That(lines.Where(line => line.Length > Usage.Width && !line.Contains(directory) && !line.Contains("SHA256:") && !line.Contains("SHA-256 ")), Is.Empty);
             Assert.That(lines.Any(line => line.Contains("Read this")), Is.True);
+
+            // The self-signed certificate's SHA-256, for sync clients and peers to pin.
+            Assert.That(lines.Any(line => line.Contains($"SHA-256 {instance.CertificateFingerprint}")), Is.True);
 
         }
 

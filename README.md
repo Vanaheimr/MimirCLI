@@ -14,14 +14,18 @@ CLIs: defaults in code ([`Configuration.cs`](MimirCLI/Configuration.cs)),
 switches for one start, a banner that says what matters, and a command line
 with Tab completion while the server runs.
 
-> **Status: phases 1 to 8 of the work plan.** The server keeps logins, mounts
+> **Status: phases 1 to 12 of the work plan.** The server keeps logins, mounts
 > and the virtual file system, speaks its HTTP API over HTTPS — see [the
 > API](libs/Mimir/README.md#the-http-api) — and has a file browser for it:
 > signing in, folders, uploads by drag and drop with progress, previews,
 > renaming, deleting, and links for people without a login. The same files
 > are a network drive over WebDAV, and every login with a key gets them over
 > SFTP. Its command line is served over SSH as well, and it runs as a systemd
-> service. Sync comes next. Not for the Internet yet.
+> service. Two or more servers keep each other alike (`peer`), and the
+> library of the sync clients, [MimirSyncClient](libs/Mimir/README.md#the-sync-clients),
+> keeps a folder alike with them, going to another server when its own is
+> down. The client programs for Windows, macOS and Linux come next. Not for
+> the Internet yet.
 
 ## Run it
 

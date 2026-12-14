@@ -3,6 +3,7 @@
     <Project Path="libs/Hermod/Hermod/Hermod.csproj" />
     <Project Path="libs/Styx/Styx/Styx.csproj" />
     <Project Path="libs/Mimir/Mimir/Mimir.csproj" />
+    <Project Path="libs/Mimir/MimirSyncClient/MimirSyncClient.csproj" />
     <Project Path="libs/Mimir/MimirTests/MimirTests.csproj" />
   </Folder>
   <Folder Name="/Frontend/">

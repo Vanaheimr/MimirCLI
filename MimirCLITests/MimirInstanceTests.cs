@@ -411,6 +411,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
             var admin = a.FileSystem.For(a.Accounts.Find(Configuration.FirstAccountName)!);
             await admin.WriteAsync(VirtualPath.Parse(Configuration.SharedMountPath + "/hello.txt"), new MemoryStream("from a"u8.ToArray()), Overwrite: false);
 
+            // What a has is in its journal only once its worker recorded it -
+            // its first login, the file: 'peer sync' on b waits for b's, not a's.
+            await a.Replication.SettleAsync();
+
             Assert.That(await Peer(b, "sync"), Does.Contain("change(s) of the peers applied here").And.Contain(a.Replication.NodeId));
 
             Assert.That(File.ReadAllText(Path.Combine(b.FileSystem.ResolveDirectory(Configuration.SharedMountDirectory), "hello.txt")), Is.EqualTo("from a"));

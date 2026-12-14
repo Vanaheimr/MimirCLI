@@ -178,6 +178,7 @@ journal. See [docs/systemd.md](docs/systemd.md).
 | `locks` / `locks remove <id>` | the WebDAV locks — what is held open, by whom, for how long — and ending one that is in the way |
 | `share list` / `add <login> <path> [<days>\|never] [<pw>]` / `remove <id>` | the links for people without a login; `add` makes one of the login's, for 7 days unless told otherwise, and shows it once |
 | `sessions list` / `end <login>` | the browsers signed in and the sessions over SSH, and signing a login out of all of them |
+| `peer list` / `add <name> <url> [<secret> [<cert sha-256>]]` / `remove <name>` / `sync` | the other servers this one replicates with, and how far it is with each; `add` without a secret makes one up and shows the line to give the other server; `sync` asks every peer now |
 | `who` | who is signed in over SSH — at the command line or over SFTP — and which session is yours |
 | `log [debug\|info\|warning\|error\|off]` | how much of the log the console — or this SSH session — shows |
 | `help`, `history`, `quit` | from Styx; Ctrl+C and SIGTERM stop the server too |

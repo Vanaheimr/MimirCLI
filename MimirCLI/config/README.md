@@ -1,4 +1,4 @@
-# `config/` — logins, mounts, links, certificate, SSH keys
+# `config/` — logins, mounts, links, certificate, SSH keys, peers
 
 What the server reads at every start. A first start that finds a file missing
 makes it, and the banner says what it made.
@@ -10,6 +10,8 @@ makes it, and the banner says what it made.
 | `shares.json` | The links for people without a login: whose, of what, until when, the password as PBKDF2 hash — and of the link itself only the SHA-256 of its token, so this file gives no link away. Made with the first link; the share button, `share` at the prompt and `user remove` change it. | no — ignored |
 | `ssh/ssh_host_ed25519_key` | The SSH host key, made by the first start that serves SSH. Clients remember it: a new one makes the server another machine to them. | no — ignored |
 | `ssh/authorized/<login>` | A login's SSH keys, one per line as OpenSSH's authorized_keys has them. `user keys` at the prompt and `--authorize-ssh-key` write it; read again at every sign-in, so a key added by hand counts at once. | no — ignored |
+| `peers.json` | The other servers this one replicates with: name, URL, the secret both share and, for a self-signed certificate, its SHA-256. `peer` at the prompt changes it. A peer may change every file and login here. | no — ignored |
+| `replication/` | `node.json`, this server's id, and `journal.jsonl`, the state of everything it replicates; `cursors.json`, how far it is with each peer; `incoming/`, files on their way. Copied to another machine, remove `node.json` there for an id of its own. | no — ignored |
 | `first-start.txt` | Under systemd only, where the state directory is not given: the password the first start made up, instead of the journal. Read it once, then delete it. | no — ignored |
 | `server.pfx` | The TLS certificate and its private key, PKCS#12, with the password `Configuration.CertificatePassword`. The first start makes a **self-signed** one for the hostname; replace it with a real one before the server is reachable from outside, or give `--certificate <file.pfx>`. | no — ignored |
 

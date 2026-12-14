@@ -116,6 +116,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// <summary>The links for people without a login.</summary>
         public Shares                 Shares                    { get; }
 
+        /// <summary>The replication with the other servers - which records what changes here even with none.</summary>
+        public Replicator             Replication               { get; }
+
         /// <summary>The server, once it is started.</summary>
         public MimirServer?           Server                    { get; private set; }
 
@@ -221,6 +224,17 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
             #endregion
 
+            #region The replication
+
+            Replication = new Replicator(FileSystem,
+                                         SSHKeys,
+                                         Shares,
+                                         new ReplicationLog(Settings.ReplicationDirectory),
+                                         new Peers(Settings.PeersFilePath),
+                                         Logger);
+
+            #endregion
+
             #region The certificate: the one given, or one made up
 
             if (Settings.UseTLS)
@@ -280,10 +294,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                                  FrontendDirectory  = Settings.FrontendDirectory,
                                                  ServerName         = Settings.ServerName,
                                                  Logger             = Logger,
-                                                 Shares             = Shares
+                                                 Shares             = Shares,
+                                                 Replication        = Replication
                                              });
 
             StartedAt = DateTimeOffset.UtcNow;
+
+            Replication.Start();
 
             #region The command line over SSH
 
@@ -393,12 +410,31 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             if (SSH is not null)
                 await SSH.DisposeAsync();
 
+            await Replication.DisposeAsync();
+
             if (Server is not null)
                 await Server.DisposeAsync();
+
+            Replication.Log.Dispose();
 
             Certificate?.Dispose();
 
         }
+
+        #endregion
+
+
+        #region CertificateFingerprint
+
+        /// <summary>
+        /// The SHA-256 of the TLS certificate, in hex - what a peer pins where
+        /// the certificate is self-signed; null without TLS.
+        /// </summary>
+        public String? CertificateFingerprint
+
+            => Certificate is not null
+                   ? Convert.ToHexStringLower(SHA256.HashData(Certificate.RawData))
+                   : null;
 
         #endregion
 

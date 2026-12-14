@@ -123,6 +123,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                          $"valid until {certificate.NotAfter:yyyy-MM-dd}"
                                        : "none - plain HTTP (--no-tls)");
 
+            Add("replication",     Server.Replication.Peers.All.Count == 0
+                                       ? $"node {Server.Replication.NodeId}, with nobody yet -\n'peer add <name> <url>' adds another server"
+                                       : $"node {Server.Replication.NodeId}, with\n" + String.Join("\n", Server.Replication.Peers.All.Select(peer => $"{peer.Name} at {peer.Url}")));
+
             Add("console log",     $"from {CLILogger.Name(Server.Logger.MinimumLevel)} up - 'log' changes it");
 
             lines.AddRange(Box(Server, AtStart));

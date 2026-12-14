@@ -366,6 +366,58 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
 
         }
 
+        [Test]
+        public async Task PeerCommands_PairTwoServers_ThatThenReplicate()
+        {
+
+            ServerSettings SettingsIn(String Name)
+
+                => new () {
+                       ConfigDirectory  = Path.Combine(directory, Name, "config"),
+                       DataDirectory    = Path.Combine(directory, Name, "data"),
+                       ListenAddress    = "localhost",
+                       Port             = 0,
+                       SSHEnabled       = false,
+                       UseTLS           = false,
+                       ConsoleLogLevel  = null,
+                       Service          = Systemd.SystemdService.None
+                   };
+
+            await using var a = New(SettingsIn("a"));
+            await a.Start();
+
+            // Founded later: its first login gives way to the one of a.
+            await Task.Delay(50);
+
+            await using var b = New(SettingsIn("b"));
+            await b.Start();
+
+            static async Task<String> Peer(MimirInstance Instance, params String[] Words)
+                => String.Join("\n", await new PeerCommand(new MimirCLI(Instance)).Execute([ "peer", .. Words ], CancellationToken.None));
+
+            Assert.That(await Peer(a), Does.Contain(a.Replication.NodeId).And.Contain("replicates with nobody"));
+
+            var added  = await Peer(a, "add", "b", b.URL);
+            var secret = added.Split('\n').Single(line => line.TrimStart().StartsWith("peer add <name of this server>")).Split(' ', StringSplitOptions.RemoveEmptyEntries)[^1];
+
+            Assert.That(added,  Does.Contain("is a peer now").And.Contain("plain HTTP"));
+            Assert.That(Peers.IsSecret(secret), Is.True, added);
+
+            Assert.That(await Peer(b, "add", "a", a.URL, secret), Does.Contain("is a peer now").And.Not.Contain("shown only now"));
+
+            var admin = a.FileSystem.For(a.Accounts.Find(Configuration.FirstAccountName)!);
+            await admin.WriteAsync(VirtualPath.Parse(Configuration.SharedMountPath + "/hello.txt"), new MemoryStream("from a"u8.ToArray()), Overwrite: false);
+
+            Assert.That(await Peer(b, "sync"), Does.Contain("change(s) of the peers applied here").And.Contain(a.Replication.NodeId));
+
+            Assert.That(File.ReadAllText(Path.Combine(b.FileSystem.ResolveDirectory(Configuration.SharedMountDirectory), "hello.txt")), Is.EqualTo("from a"));
+            Assert.That(b.Accounts.Authenticate(Configuration.FirstAccountName, a.FirstAccountPassword!), Is.Not.Null, "the first login of the server founded first counts on both");
+
+            Assert.That(await Peer(b, "remove", "a"), Does.Contain("no peer any more"));
+            Assert.That(await Peer(b, "remove", "a"), Does.Contain("There is no peer"));
+
+        }
+
     }
 
 }

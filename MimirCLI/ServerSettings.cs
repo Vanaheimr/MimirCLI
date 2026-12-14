@@ -116,6 +116,14 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         public String     SSHKeysDirectory
             => Path.Combine(ConfigDirectory, "ssh", "authorized");
 
+        /// <summary>The other servers this one replicates with, and the secrets it shares with them.</summary>
+        public String     PeersFilePath
+            => Path.Combine(ConfigDirectory, "peers.json");
+
+        /// <summary>This server's id and the journal of everything it replicates.</summary>
+        public String     ReplicationDirectory
+            => Path.Combine(ConfigDirectory, "replication");
+
         #endregion
 
         #region Console

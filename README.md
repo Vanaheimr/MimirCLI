@@ -161,6 +161,17 @@ The client can also keep no password at all:
   secret that `user totp bob new` makes here and shows once. The same secret
   also signs in over SSH, as keyboard-interactive.
 
+With a key or one-time passwords, the client can sync over the SSH port as
+well — the sync subsystem, CBOR in a channel of the SSH connection — taking
+this server by the fingerprint of its host key, the one the banner shows:
+
+```text
+mimir-sync> server add ssh://localhost:8022 SHA256:...
+```
+
+`--ssh-listen any` lets other machines do so. See [the
+protocol](libs/Mimir/README.md#sync-over-ssh).
+
 ## The command line over SSH
 
 The same command line is served over SSH, on the loopback, port 8022 — the way
@@ -209,7 +220,7 @@ journal. See [docs/systemd.md](docs/systemd.md).
 | `share list` / `add <login> <path> [<days>\|never] [<pw>]` / `remove <id>` | the links for people without a login; `add` makes one of the login's, for 7 days unless told otherwise, and shows it once |
 | `sessions list` / `end <login>` | the browsers signed in and the sessions over SSH, and signing a login out of all of them |
 | `peer list` / `add <name> <url> [<secret> [<cert sha-256>]]` / `remove <name>` / `sync` | the other servers this one replicates with, and how far it is with each; `add` without a secret makes one up and shows the line to give the other server; `sync` asks every peer now |
-| `who` | who is signed in over SSH — at the command line or over SFTP — and which session is yours |
+| `who` | who is signed in over SSH — at the command line, over SFTP or as a sync client — and which session is yours |
 | `log [debug\|info\|warning\|error\|off]` | how much of the log the console — or this SSH session — shows |
 | `help`, `history`, `quit` | from Styx; Ctrl+C and SIGTERM stop the server too |
 

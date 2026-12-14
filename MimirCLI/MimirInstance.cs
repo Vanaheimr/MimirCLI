@@ -335,6 +335,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                                      FileSystem     = FileSystem,
                                                      Keys           = SSHKeys,
                                                      Totp           = Totp,
+                                                     Replication    = Replication,
                                                      HostKey        = await LoadOrCreateHostKey(),
                                                      ListenAddress  = SSHListenAddress(Settings.SSHListenAddress)
                                                                           ?? throw new ArgumentException($"'{Settings.SSHListenAddress}' is no address to listen on."),

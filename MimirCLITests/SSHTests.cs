@@ -114,6 +114,17 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
         }
 
         [Test]
+        public void TheSyncSubsystem_IsServed_WithTheReplication()
+        {
+
+            // Without the replicator, sync clients over SSH would get neither
+            // a feed nor the servers to fail over to.
+            Assert.That(instance.SSH!.SyncSubsystem,               Is.Not.Null);
+            Assert.That(instance.SSH.SyncSubsystem!.Replication,   Is.SameAs(instance.Replication));
+
+        }
+
+        [Test]
         [CancelAfter(30_000)]
         public async Task TheCommandLineIsServedOverSSH_WithItsOwnLog_UntilQuit(CancellationToken CancellationToken)
         {

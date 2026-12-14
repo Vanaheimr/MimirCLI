@@ -69,7 +69,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
             return Task.FromResult<String[]>([
                 $"{sessions.Count} session(s) over SSH:",
-                .. sessions.Select(session => $"  {session.Id,3}  {session.Login,-16} {(session.Kind == "sftp" ? "SFTP " : "shell")}  from {session.From}, since {session.Since.ToLocalTime():HH:mm:ss} " +
+                .. sessions.Select(session => $"  {session.Id,3}  {session.Login,-16} {session.Kind switch { "sftp" => "SFTP ", "sync" => "sync ", _ => "shell" }}  from {session.From}, since {session.Since.ToLocalTime():HH:mm:ss} " +
                                               $"({StatusCommand.Describe(DateTimeOffset.UtcNow - session.Since)})" +
                                               (session.Key is not null ? $", key {session.Key}" : "") +
                                               (cli.Session == session ? "  <- you" : ""))

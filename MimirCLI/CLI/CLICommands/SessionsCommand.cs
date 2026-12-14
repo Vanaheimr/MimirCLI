@@ -121,7 +121,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                      : (String[]) [
                                            $"{ssh.Count} session(s) over SSH:",
                                            .. ssh.Select(session => $"  {session.Login,-20} from {session.From,-18} " +
-                                                                    $"since {session.Since.ToLocalTime():yyyy-MM-dd HH:mm}, {(session.Kind == "sftp" ? "the files over SFTP" : "the command line")}" +
+                                                                    $"since {session.Since.ToLocalTime():yyyy-MM-dd HH:mm}, {session.Kind switch { "sftp" => "the files over SFTP", "sync" => "a sync client", _ => "the command line" }}" +
                                                                     (cli.Session == session ? "  <- you" : ""))
                                        ]
                     ]);

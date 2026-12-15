@@ -43,6 +43,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             "[--ssh-port <number>]", "[--ssh-listen <address>]", "[--no-ssh]",
             "[--authorize-ssh-key <login>=<file.pub>]",
             "[--certificate <file.pfx>]", "[--certificate-password <pw>]", "[--no-tls]",
+            "[--acme <e-mail> [--acme-staging | --acme-directory <url>]]",
             "[--config <dir>]", "[--data <dir>]", "[--frontend <dir>]",
             "[--verbose | --quiet | --log-level <level>]", "[--systemd-unit]", "[--version]"
         ];
@@ -95,6 +96,14 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                                                           "one generated into the configuration folder on the first start")) yield return line;
             foreach (var line in Switch("--certificate-password <pw>",    "the password of that file (default: Configuration.CertificatePassword)")) yield return line;
             foreach (var line in Switch("--no-tls",                       "plain HTTP - only behind a reverse proxy that speaks TLS for this server")) yield return line;
+            foreach (var line in Switch("--acme <e-mail>",                "the certificate for --hostname from Let's Encrypt, renewed while the server " +
+                                                                          "runs; the address is the account's contact, and its terms of service are " +
+                                                                          "agreed to. The name is proven on port 443 of the hostname (tls-alpn-01): " +
+                                                                          "--port 443, or a port-forward from 443. Until it is there, the self-signed " +
+                                                                          "one is shown")) yield return line;
+            foreach (var line in Switch("--acme-staging",                 "Let's Encrypt's staging instead, whose certificates nobody trusts - to try " +
+                                                                          "it out without running into its rate limits")) yield return line;
+            foreach (var line in Switch("--acme-directory <url>",         "another ACME certificate authority, by the URL of its directory")) yield return line;
             yield return "";
 
             yield return "Files:";

@@ -72,8 +72,32 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 $"{server.FileSystem.Locks.Count} WebDAV lock(s) - 'locks' lists them",
                 server.SSH is MimirSshServer ssh
                     ? $"{ssh.Sessions.Count} session(s) over SSH, port {ssh.Port} - 'who' lists them"
-                    : "SSH off (--no-ssh)"
+                    : "SSH off (--no-ssh)",
+                .. Certificate(server)
             ]);
+
+        }
+
+        #endregion
+
+        #region (private static) Certificate(Server)
+
+        /// <summary>
+        /// The certificate from the ACME certificate authority: until when it
+        /// is valid, or that it is still to come, and why not - nothing without
+        /// --acme.
+        /// </summary>
+        private static IEnumerable<String> Certificate(MimirInstance Server)
+        {
+
+            if (Server.Acme is not AcmeCertificates acme)
+                yield break;
+
+            yield return acme.Certificate is { } certificate
+                             ? $"TLS certificate from {acme.Authority}, valid until {certificate.NotAfter.ToLocalTime():yyyy-MM-dd HH:mm}" +
+                               (acme.LastError is String failed ? $" - the last renewal failed: {failed}" : "")
+                             : $"No TLS certificate from {acme.Authority} yet, the self-signed one is shown" +
+                               (acme.LastError is String why ? $" - {why}" : " - it is being fetched");
 
         }
 

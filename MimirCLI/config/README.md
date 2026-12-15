@@ -14,7 +14,8 @@ makes it, and the banner says what it made.
 | `peers.json` | The other servers this one replicates with: name, URL, the secret both share and, for a self-signed certificate, its SHA-256. `peer` at the prompt changes it. A peer may change every file and login here. | no — ignored |
 | `replication/` | `node.json`, this server's id, and `journal.jsonl`, the state of everything it replicates; `cursors.json`, how far it is with each peer; `incoming/`, files on their way. Copied to another machine, remove `node.json` there for an id of its own. | no — ignored |
 | `first-start.txt` | Under systemd only, where the state directory is not given: the password the first start made up, instead of the journal. Read it once, then delete it. | no — ignored |
-| `server.pfx` | The TLS certificate and its private key, PKCS#12, with the password `Configuration.CertificatePassword`. The first start makes a **self-signed** one for the hostname; replace it with a real one before the server is reachable from outside, or give `--certificate <file.pfx>`. | no — ignored |
+| `server.pfx` | The TLS certificate and its private key, PKCS#12, with the password `Configuration.CertificatePassword`. The first start makes a **self-signed** one for the hostname; replace it with a real one before the server is reachable from outside, give `--certificate <file.pfx>`, or `--acme <e-mail>`. With `--acme` it is shown only until the certificate from Let's Encrypt is there. | no — ignored |
+| `acme/` | With `--acme`: `account.pem`, the key of the account at the ACME certificate authority — which *is* the account — and `fullchain.pem` and `privkey.pem`, the certificate from it with its key, as certbot names them. Renewed while the server runs; a restart asks for nothing until it is due. | no — ignored |
 
 ## `users.json` prepared
 

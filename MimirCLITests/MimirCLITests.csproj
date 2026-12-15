@@ -25,4 +25,12 @@
     <ProjectReference Include="..\MimirCLI\MimirCLI.csproj" />
   </ItemGroup>
 
+  <!--
+    Hermod's small ACME certificate authority, which its own tests run
+    against: the server proves its name to it on its own port, as with ACME.
+  -->
+  <ItemGroup>
+    <Compile Include="..\libs\Hermod\HermodTests\ACME\TestACMEServer.cs" Link="ACME\TestACMEServer.cs" />
+  </ItemGroup>
+
 </Project>

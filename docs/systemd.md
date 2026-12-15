@@ -138,9 +138,15 @@ terminal; `user passwd admin` gives `admin` a password of your choosing.
 
 ## 6. A real certificate
 
-The first start generates a self-signed certificate. For a real one, give the
-service a PKCS#12 file it can read with `--certificate` and
-`--certificate-password` in step 3. Or replace
+The first start generates a self-signed certificate. For one from Let's
+Encrypt, add `--port 443 --acme <e-mail>` to the switches in step 3: the unit
+then gets `CAP_NET_BIND_SERVICE`, and the certificate is proven on port 443 and
+renewed while the service runs, kept in `/var/lib/mimir/config/acme/`. Port 443
+has to be reachable from the Internet; port 80 is not needed.
+`journalctl -u mimir` and `status` over SSH say when it is in place.
+
+Or give the service a PKCS#12 file it can read with `--certificate` and
+`--certificate-password` in step 3, or replace
 `/var/lib/mimir/config/server.pfx` and restart the service.
 
 

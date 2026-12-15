@@ -73,14 +73,34 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// <summary>The virtual file system the logins and mounts make.</summary>
         public VirtualFileSystem      FileSystem                { get; }
 
-        /// <summary>The TLS certificate; null without TLS.</summary>
-        public X509Certificate2?      Certificate               { get; }
+        /// <summary>
+        /// The TLS certificate of the file: the one given, or the self-signed one
+        /// of the first start - which is shown, with ACME, until there is one
+        /// from the certificate authority. Null without TLS.
+        /// </summary>
+        public X509Certificate2?      FileCertificate           { get; }
 
-        /// <summary>The file the certificate was read from.</summary>
+        /// <summary>The file that certificate was read from.</summary>
         public String?                CertificatePath           { get; }
 
-        /// <summary>Whether the certificate is one this server made out to itself.</summary>
-        public Boolean                CertificateSelfSigned     { get; }
+        /// <summary>
+        /// The certificate from the ACME certificate authority, renewed while the
+        /// server runs; null without --acme.
+        /// </summary>
+        public AcmeCertificates?      Acme                      { get; }
+
+        /// <summary>
+        /// The TLS certificate the server shows now: the one from the ACME
+        /// certificate authority where there is one, the one of the file
+        /// otherwise. Null without TLS.
+        /// </summary>
+        public X509Certificate2?      Certificate
+            => Acme?.Current?.Certificate ?? FileCertificate;
+
+        /// <summary>Whether the certificate shown now is one this server made out to itself.</summary>
+        public Boolean                CertificateSelfSigned
+            => Certificate is X509Certificate2 certificate &&
+               certificate.SubjectName.RawData.AsSpan().SequenceEqual(certificate.IssuerName.RawData);
 
         /// <summary>
         /// What this start made because it was not there: the certificate, the
@@ -250,7 +270,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 if (Settings.CertificatePath is String given)
                 {
                     CertificatePath  = Path.GetFullPath(given);
-                    Certificate      = X509CertificateLoader.LoadPkcs12FromFile(CertificatePath, Settings.CertificatePassword);
+                    FileCertificate  = X509CertificateLoader.LoadPkcs12FromFile(CertificatePath, Settings.CertificatePassword);
                 }
 
                 else
@@ -269,11 +289,14 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
                     }
 
-                    Certificate = X509CertificateLoader.LoadPkcs12FromFile(CertificatePath, Settings.CertificatePassword);
+                    FileCertificate = X509CertificateLoader.LoadPkcs12FromFile(CertificatePath, Settings.CertificatePassword);
 
                 }
 
-                CertificateSelfSigned = Certificate.SubjectName.RawData.AsSpan().SequenceEqual(Certificate.IssuerName.RawData);
+                // As it is kept: nothing is asked of the certificate authority
+                // before the server listens.
+                if (Settings.UseAcme)
+                    Acme = new AcmeCertificates(Settings, Logger, Settings.AcmePollInterval, Settings.AcmeRetryInterval);
 
             }
 
@@ -297,7 +320,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                                  ListenAddress      = ListenAddress(Settings.ListenAddress)
                                                                           ?? throw new ArgumentException($"'{Settings.ListenAddress}' is no address to listen on."),
                                                  Port               = Settings.Port,
-                                                 Certificate        = Certificate,
+                                                 Certificate        = FileCertificate,
+                                                 CertificateChain   = Acme is AcmeCertificates acme ? () => acme.Current : null,
+                                                 TLSALPN01Responder = Acme?.Responder,
                                                  FrontendDirectory  = Settings.FrontendDirectory,
                                                  ServerName         = Settings.ServerName,
                                                  Logger             = Logger,
@@ -306,6 +331,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                              });
 
             StartedAt = DateTimeOffset.UtcNow;
+
+            // The port answers the certificate authority's handshakes now.
+            Acme?.Start();
 
             Replication.Start();
 
@@ -426,7 +454,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
             Replication.Log.Dispose();
 
-            Certificate?.Dispose();
+            if (Acme is not null)
+                await Acme.DisposeAsync();
+
+            FileCertificate?.Dispose();
 
         }
 
@@ -436,8 +467,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         #region CertificateFingerprint
 
         /// <summary>
-        /// The SHA-256 of the TLS certificate, in hex - what a peer pins where
-        /// the certificate is self-signed; null without TLS.
+        /// The SHA-256 of the TLS certificate shown now, in hex - what a peer
+        /// pins where the certificate is self-signed; null without TLS.
         /// </summary>
         public String? CertificateFingerprint
 

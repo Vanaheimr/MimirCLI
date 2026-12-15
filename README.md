@@ -56,7 +56,7 @@ dotnet run --project MimirCLI\MimirCLI -- --help
 ```
 
 lists the switches (all commands here are run from the folder the clone was
-made in): hostname, port, listen address, certificate, SSH, the
+made in): hostname, port, listen address, certificate or `--acme`, SSH, the
 configuration and data directories, `--frontend <dir>` to serve the frontend
 from `npm run watch` instead of the built-in one, the console log level, and
 `--systemd-unit`. `--port 0` and `--ssh-port 0` let the system pick the ports;
@@ -98,8 +98,8 @@ of every folder below its list. See [the rules](libs/Mimir/README.md#webdav).
 - **Windows:** Explorer, *This PC* → *Map network drive* → *Connect to a
   Web site…*, or `net use`. Windows sends a password over HTTPS only, and
   only to a server whose certificate it trusts — the self-signed one of the
-  first start it does not: give `--certificate` a real one, or trust that one
-  on the client. It also refuses files over 50 MB until
+  first start it does not: get one from Let's Encrypt with `--acme`, give
+  `--certificate` a real one, or trust that one on the client. It also refuses files over 50 MB until
   `FileSizeLimitInBytes` in
   `HKLM\SYSTEM\CurrentControlSet\Services\WebClient\Parameters` says more.
 - **macOS:** Finder, *Go* → *Connect to Server…*,
@@ -193,6 +193,31 @@ of its own (`log` there changes it alone), `who` lists who is signed in. A
 login taken out of `@admins`, removed, or whose key is taken loses its session
 at once. `--ssh-listen any` serves it on every address, `--no-ssh` neither it
 nor SFTP.
+
+## A certificate from Let's Encrypt
+
+```powershell
+dotnet run --project MimirCLI\MimirCLI -- --hostname files.example.org --port 443 --acme admin@example.org
+```
+
+gets the certificate for the hostname from Let's Encrypt and renews it while
+the server runs; the address is the account's contact, and `--acme` agrees to
+Let's Encrypt's terms of service. The name is proven on port 443 of the
+hostname, on the server's own HTTPS port (tls-alpn-01): `--port 443`, or a
+port-forward from 443 to the port it listens on. No port 80 is needed.
+
+- Until the certificate is there, the self-signed one of the first start is
+  shown, and a certificate authority that cannot be reached stops nothing: it
+  is asked again an hour later. The banner and `status` say how far it is.
+- The account key and the certificate are kept in `config/acme/`
+  (`account.pem`, `fullchain.pem`, `privkey.pem`). A restart asks Let's Encrypt
+  for nothing until the certificate is due.
+- `--acme-staging` tries it out against Let's Encrypt's staging, whose
+  certificates nobody trusts and whose rate limits are far higher;
+  `--acme-directory <url>` takes another ACME certificate authority.
+- Sync clients and peers that pinned the self-signed certificate go on
+  without anything to do: a certificate the system trusts is taken as well as
+  the pinned one.
 
 ## As a systemd service
 

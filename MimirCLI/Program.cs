@@ -153,7 +153,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                      ServerSettings  Settings)
         {
 
-            var systemdUnit = false;
+            var     systemdUnit         = false;
+            String? acmeDirectoryGiven  = null;
 
             for (var i = 0; i < Arguments.Length; i++)
             {
@@ -279,6 +280,35 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                         Settings.UseTLS = false;
                         break;
 
+                    case "--acme":
+                        if (Value(Arguments, ref i, flag, "an e-mail address") is not String contact)
+                            return 2;
+                        if (!IsMailAddress(contact))
+                        {
+                            Usage.Say(Console.Error, $"{flag}: '{contact}' is no e-mail address. The certificate authority writes there about the certificate.");
+                            return 2;
+                        }
+                        Settings.AcmeContact = contact;
+                        break;
+
+                    case "--acme-staging":
+                        acmeDirectoryGiven      = flag;
+                        Settings.AcmeDirectoryURL = Hermod.ACME.ACMEClient.LetsEncryptStaging;
+                        break;
+
+                    case "--acme-directory":
+                        if (Value(Arguments, ref i, flag, "the URL of a directory") is not String directoryURL)
+                            return 2;
+                        if (!Uri.TryCreate(directoryURL, UriKind.Absolute, out var acmeDirectory) ||
+                            (acmeDirectory.Scheme != Uri.UriSchemeHttps && acmeDirectory.Scheme != Uri.UriSchemeHttp))
+                        {
+                            Usage.Say(Console.Error, $"{flag}: '{directoryURL}' is no URL of an ACME directory, such as {Hermod.ACME.ACMEClient.LetsEncrypt}.");
+                            return 2;
+                        }
+                        acmeDirectoryGiven      = flag;
+                        Settings.AcmeDirectoryURL = acmeDirectory;
+                        break;
+
                     #endregion
 
                     #region Files
@@ -346,6 +376,30 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 return 2;
             }
 
+            if (acmeDirectoryGiven is not null && !Settings.UseAcme)
+            {
+                Usage.Say(Console.Error, $"{acmeDirectoryGiven} says where a certificate comes from, but not that one is to come: --acme <e-mail> as well.");
+                return 2;
+            }
+
+            if (Settings.UseAcme && !Settings.UseTLS)
+            {
+                Usage.Say(Console.Error, "--no-tls and --acme contradict each other: a certificate is for TLS.");
+                return 2;
+            }
+
+            if (Settings.UseAcme && Settings.CertificatePath is not null)
+            {
+                Usage.Say(Console.Error, "--certificate and --acme contradict each other: the certificate comes from the file, or from the certificate authority.");
+                return 2;
+            }
+
+            if (Settings.UseAcme && !IsPublicName(Settings.Hostname))
+            {
+                Usage.Say(Console.Error, $"--acme needs the public hostname the certificate is for: --hostname, not '{Settings.Hostname}'.");
+                return 2;
+            }
+
             if (!Settings.SSHEnabled && Settings.AuthorizeSSHKeys.Count > 0)
             {
                 Usage.Say(Console.Error, "--no-ssh and --authorize-ssh-key contradict each other: a key is for SSH.");
@@ -373,6 +427,38 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             return null;
 
         }
+
+        #endregion
+
+        #region (private static) IsMailAddress(Text) / IsPublicName(Hostname)
+
+        /// <summary>
+        /// Whether the text is one e-mail address, as an ACME contact has to be:
+        /// something before an @ and a domain after it, nothing between that a
+        /// mailto: URL would carry further (RFC 8555, section 7.3).
+        /// </summary>
+        internal static Boolean IsMailAddress(String Text)
+        {
+
+            var at = Text.IndexOf('@');
+
+            return at > 0 &&
+                   at == Text.LastIndexOf('@') &&
+                   at < Text.Length - 1 &&
+                   Text[(at + 1)..].Contains('.') &&
+                   !Text.Any(c => Char.IsWhiteSpace(c) || Char.IsControl(c) || c is ',' or '?' or '&' or '<' or '>' or '"');
+
+        }
+
+        /// <summary>
+        /// Whether a certificate authority can prove the hostname: a name with
+        /// a dot, neither localhost nor an IP address.
+        /// </summary>
+        internal static Boolean IsPublicName(String Hostname)
+
+            => Hostname.Contains('.') &&
+               !Hostname.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase) &&
+               !System.Net.IPAddress.TryParse(Hostname, out _);
 
         #endregion
 

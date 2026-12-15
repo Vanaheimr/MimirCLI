@@ -15,14 +15,17 @@ node_modules/
 
 # What a running server writes beside the project: the files it serves, and
 # the parts of its configuration that are secrets - the logins' password
-# hashes, the hashes of the shared links, the private key of the TLS
-# certificate, the secrets shared with the other servers, and this server's
+# hashes, the one-time password secrets, the hashes of the shared links, the private key of the TLS
+# certificate, the ACME account key and the certificate's key from there,
+# the secrets shared with the other servers, and this server's
 # id with its replication journal. mounts.json stays: it is paths and names, and worth having in
 # git. See MimirCLI/config/README.md.
 MimirCLI/data/
 MimirCLI/config/users.json
 MimirCLI/config/server.pfx
+MimirCLI/config/acme/
 MimirCLI/config/ssh/
+MimirCLI/config/totp/
 MimirCLI/config/first-start.txt
 MimirCLI/config/shares.json
 MimirCLI/config/peers.json

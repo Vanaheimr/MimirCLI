@@ -119,11 +119,14 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
             Add("TLS certificate", Server.Certificate is { } certificate
                                        ? $"{certificate.GetNameInfo(X509NameType.SimpleName, false)}" +
-                                         $"{(Server.CertificateSelfSigned ? ", self-signed" : "")}, " +
+                                         $"{(Server.CertificateSelfSigned ? ", self-signed" : Server.Acme?.Current is not null ? $", from {Server.Acme.Authority}" : "")}, " +
                                          $"valid until {certificate.NotAfter:yyyy-MM-dd}" +
                                          // What a sync client and a peer pin, where nobody vouches for it.
                                          (Server.CertificateSelfSigned && Server.CertificateFingerprint is String sha256
                                               ? $"\nSHA-256 {sha256}"
+                                              : "") +
+                                         (Server.Acme is { Current: null } acme
+                                              ? $"\nmeanwhile - the one from {acme.Authority} is being fetched (--acme)"
                                               : "")
                                        : "none - plain HTTP (--no-tls)");
 
@@ -222,9 +225,22 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 said.Add("Plain HTTP on every address: passwords cross the network in the clear. Only behind a reverse " +
                          "proxy that speaks TLS for this server, or '--listen localhost'.");
 
-            if (Server.CertificateSelfSigned && settings.Hostname != "localhost")
+            if (Server.Acme is AcmeCertificates acmeCertificates)
+            {
+
+                if (settings.ListenAddress == "localhost")
+                    said.Add($"--acme with '--listen localhost': {acmeCertificates.Authority} cannot reach this server to prove " +
+                             $"{settings.Hostname}, so no certificate comes.");
+
+                else if (Server.Server?.Port is UInt16 port && port != 443)
+                    said.Add($"{acmeCertificates.Authority} proves {settings.Hostname} on its port 443, and this server listens on " +
+                             $"{port}: a port-forward from 443 to {port} is needed, or --port 443.");
+
+            }
+
+            else if (Server.CertificateSelfSigned && settings.Hostname != "localhost")
                 said.Add($"The TLS certificate is self-signed: replace {Server.CertificatePath} with a real one " +
-                         $"for {settings.Hostname}, or give --certificate <file.pfx>.");
+                         $"for {settings.Hostname}, give --certificate <file.pfx>, or --acme <e-mail> for one from Let's Encrypt.");
 
             if (Server.Certificate is { } certificate && !certificate.MatchesHostname(settings.Hostname))
                 said.Add($"The TLS certificate is not for '{settings.Hostname}': " +

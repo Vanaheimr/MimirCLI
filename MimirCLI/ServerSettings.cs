@@ -76,6 +76,29 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// <summary>The password of the certificate file.</summary>
         public String     CertificatePassword   { get; set; } = Configuration.CertificatePassword;
 
+        /// <summary>
+        /// The e-mail address of the account at the ACME certificate authority,
+        /// from --acme: with it, the certificate for the hostname comes from
+        /// there and is renewed while the server runs. Null: none.
+        /// </summary>
+        public String?    AcmeContact           { get; set; }
+
+        /// <summary>
+        /// The directory of the ACME certificate authority: Let's Encrypt, its
+        /// staging with --acme-staging, or the one of --acme-directory.
+        /// </summary>
+        public Uri        AcmeDirectoryURL      { get; set; } = Hermod.ACME.ACMEClient.LetsEncrypt;
+
+        /// <summary>How often an order at the certificate authority is looked at; null for every two seconds. No switch sets it: it is for the tests.</summary>
+        public TimeSpan?  AcmePollInterval      { get; set; }
+
+        /// <summary>How long to wait after the certificate authority failed; null for an hour. No switch sets it: it is for the tests.</summary>
+        public TimeSpan?  AcmeRetryInterval     { get; set; }
+
+        /// <summary>Whether the certificate comes from an ACME certificate authority.</summary>
+        public Boolean    UseAcme
+            => AcmeContact is not null;
+
         #endregion
 
         #region Folders
@@ -107,6 +130,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// <summary>The self-signed certificate of the first start.</summary>
         public String     GeneratedCertificatePath
             => Path.Combine(ConfigDirectory, "server.pfx");
+
+        /// <summary>
+        /// The account key at the ACME certificate authority, and the
+        /// certificate from it: account.pem, fullchain.pem and privkey.pem.
+        /// </summary>
+        public String     AcmeDirectory
+            => Path.Combine(ConfigDirectory, "acme");
 
         /// <summary>The SSH host key, made at the first start that serves SSH.</summary>
         public String     SSHHostKeyPath

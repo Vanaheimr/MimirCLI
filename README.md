@@ -224,6 +224,15 @@ journal. See [docs/systemd.md](docs/systemd.md).
 | `log [debug\|info\|warning\|error\|off]` | how much of the log the console — or this SSH session — shows |
 | `help`, `history`, `quit` | from Styx; Ctrl+C and SIGTERM stop the server too |
 
+Without a terminal to type at, the commands come from the input, one per line:
+a pipe or a file. Empty lines and lines starting with `#` are skipped. At the
+end of the input the server keeps running, as it does under systemd; a `quit`
+among the commands stops it.
+
+```powershell
+Get-Content setup.txt | dotnet run --project MimirCLI\MimirCLI
+```
+
 ## The virtual file system
 
 What a login sees is made up per login, at every request:

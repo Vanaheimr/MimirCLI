@@ -203,6 +203,50 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
         }
 
         [Test]
+        [CancelAfter(30_000)]
+        public async Task CommandsFromAPipe_AreRun_UntilQuit(CancellationToken CancellationToken)
+        {
+
+            await using var instance = New(Settings(UseTLS: false));
+
+            var never  = new TaskCompletionSource().Task;
+            var output = new StringWriter();
+
+            var quit   = await new MimirCLI(instance).RunCommandsFrom(new StringReader("# the logins\n" +
+                                                                                       "\n" +
+                                                                                       "  user add alice \"alices password\"  \n" +
+                                                                                       "nonsense\n" +
+                                                                                       "quit\n" +
+                                                                                       "user add bob bobs-password\n"),
+                                                                      output,
+                                                                      never).WaitAsync(CancellationToken);
+
+            Assert.Multiple(() => {
+                Assert.That(quit,                                                       Is.True, "'quit' says so");
+                Assert.That(instance.Accounts.Authenticate("alice", "alices password"), Is.Not.Null, "quoted, as typed");
+                Assert.That(instance.Accounts.Find("bob"),                              Is.Null, "nothing after 'quit'");
+                Assert.That(output.ToString(),                                          Does.Contain("'alice'").And.Contain("Unknown command: nonsense"));
+            });
+
+            // The end of the input is not 'quit': the server keeps running.
+            Assert.That(await new MimirCLI(instance).RunCommandsFrom(new StringReader("user add bob bobs-password\n"), output, never).WaitAsync(CancellationToken),
+                        Is.False);
+            Assert.That(instance.Accounts.Find("bob"), Is.Not.Null);
+
+            // Stopped while it waits for a line that never comes.
+            var stopped = new TaskCompletionSource();
+            var pipe    = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out);
+            using var reader = new StreamReader(new System.IO.Pipes.AnonymousPipeClientStream(System.IO.Pipes.PipeDirection.In, pipe.ClientSafePipeHandle));
+            var waiting = new MimirCLI(instance).RunCommandsFrom(reader, output, stopped.Task);
+
+            stopped.SetResult();
+
+            Assert.That(await waiting.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken), Is.False);
+            pipe.Dispose();
+
+        }
+
+        [Test]
         public async Task Commands_ChangeLoginsAndMounts()
         {
 

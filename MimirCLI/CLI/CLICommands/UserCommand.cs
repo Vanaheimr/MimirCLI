@@ -239,12 +239,23 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
                         var login = Arguments[2];
 
+                        // The server ends the sessions the key let in while the key is
+                        // taken away: those of the login that ran before, and do not now.
+                        var running = cli.Server.SSH?.Sessions.Where(session => session.Login == login && session.EndedBecause is null).ToArray() ?? [];
+
                         if (!cli.Server.SSHKeys.Remove(login, Arguments[4]))
                             return [ $"'{login}' has no key {Arguments[4]}. 'user keys {login}' lists its keys." ];
 
+                        var ended = running.Count(session => session.EndedBecause is not null);
+
                         cli.Server.Logger.Log(LogLevel.Info, $"{cli.Who} took the SSH key {Arguments[4]} from the login '{login}'.");
 
-                        return [ $"Took {Arguments[4]} from '{login}'; a session over SSH it signed in with that key is ended." ];
+                        return [ $"Took {Arguments[4]} from '{login}'" +
+                                 ended switch {
+                                     0 => "; no session over SSH was signed in with it.",
+                                     1 => "; the session over SSH it signed in with is ended.",
+                                     _ => $"; the {ended} sessions over SSH it signed in with are ended."
+                                 } ];
 
                     }
 

@@ -160,7 +160,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// Started by systemd, from a script or with its output going into a
         /// file, there is no terminal to type at, and drawing a prompt throws
         /// rather than waits. Then the server simply runs, and the log is all
-        /// there is on the console.
+        /// there is on the console - but for the commands of an input that is
+        /// a pipe or a file, which are run one by one (see RunCommandsFrom).
         /// </remarks>
         public async Task RunUntilStopped()
         {
@@ -170,7 +171,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
             Console.WriteLine(canBeTypedAt
                                   ? "Type 'help' for what can be typed here, Tab to complete, 'quit' or Ctrl+C to stop."
-                                  : "Press Ctrl+C to stop. (No terminal here, so nothing to type at.)");
+                                  : Console.IsInputRedirected
+                                        ? "Press Ctrl+C to stop. (No terminal here: the commands are read from the input, one per line, and 'quit' among them stops.)"
+                                        : "Press Ctrl+C to stop. (No terminal here, so nothing to type at.)");
             Console.WriteLine();
 
             var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -205,6 +208,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 if (canBeTypedAt)
                     promptLeft = await Prompt(stopped.Task);
 
+                else if (Console.IsInputRedirected)
+                {
+                    if (!await RunCommandsFrom(Console.In, Console.Out, stopped.Task))
+                        await stopped.Task;
+                }
+
                 else
                     await stopped.Task;
 
@@ -223,6 +232,80 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 terminated?.Dispose();
 
             }
+
+        }
+
+        #endregion
+
+        #region RunCommandsFrom(Input, Output, Stopped)
+
+        /// <summary>
+        /// The commands of the given input, one per line, each answered on the
+        /// output - until 'quit', the end of the input or the server is to stop.
+        /// Says whether it was 'quit'.
+        /// </summary>
+        /// <remarks>
+        /// A pipe or a file: 'echo "user add bob ..." | mimir', or a script of
+        /// commands. Empty lines and lines starting with '#' are skipped. The
+        /// end of the input does not stop the server: started by systemd the
+        /// input is empty from the start, and the server is to run all the
+        /// same. 'quit' among the commands stops it.
+        /// </remarks>
+        /// <param name="Input">The commands.</param>
+        /// <param name="Output">Where their answers go.</param>
+        /// <param name="Stopped">Done when the server is to stop.</param>
+        public async Task<Boolean> RunCommandsFrom(TextReader  Input,
+                                                   TextWriter  Output,
+                                                   Task        Stopped)
+        {
+
+            using var stopping = new CancellationTokenSource();
+            _ = Stopped.ContinueWith(_ => {
+                    try { stopping.Cancel(); } catch (ObjectDisposedException) { }
+                }, TaskScheduler.Default);
+
+            while (!QuitCLI && !Stopped.IsCompleted)
+            {
+
+                var reading = Input.ReadLineAsync(stopping.Token).AsTask();
+
+                // Not every input heeds the token: a console's waits on.
+                if (await Task.WhenAny(reading, Stopped) == Stopped)
+                    return false;
+
+                String? line;
+
+                try
+                {
+                    line = await reading;
+                }
+                catch (OperationCanceledException)
+                {
+                    return false;
+                }
+
+                if (line is null)
+                    return false;
+
+                line = line.Trim();
+
+                if (line.Length == 0 || line.StartsWith('#'))
+                    continue;
+
+                var words = ParseCommandLine(line);
+
+                if (words.Length == 0)
+                    continue;
+
+                var answer = await Execute(words, stopping.Token);
+
+                // In one piece, so that the log does not land in its middle.
+                if (answer.Length > 0)
+                    await Output.WriteAsync(String.Join(Output.NewLine, answer) + Output.NewLine);
+
+            }
+
+            return QuitCLI;
 
         }
 

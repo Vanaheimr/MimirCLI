@@ -211,7 +211,36 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
             await using (var client = await Connect("admin", other, CancellationToken))
                 Assert.That(client, Is.Not.Null);
 
-            Assert.That(await Run("user", "keys", "admin", "remove", SshFingerprint.Sha256(other.PublicKeyBlob)), Does.Contain("Took"));
+            // A shell with that key, and one with another: only the first is ended.
+            await using (var client  = await Connect("admin", other,    CancellationToken))
+            await using (var shell   = await OpenShell(client,          CancellationToken))
+            await using (var stays   = await Connect("admin", adminKey, CancellationToken))
+            await using (var staying = await OpenShell(stays,           CancellationToken))
+            {
+
+                var screen = new StringBuilder();
+                _ = ReadInto(shell, screen, CancellationToken);
+
+                var screen2 = new StringBuilder();
+                _ = ReadInto(staying, screen2, CancellationToken);
+
+                await WaitFor(screen,  "signed in as", CancellationToken);
+                await WaitFor(screen2, "signed in as", CancellationToken);
+
+                Assert.That(await Run("user", "keys", "admin", "remove", SshFingerprint.Sha256(other.PublicKeyBlob)),
+                            Does.Contain("Took").And.Contain("; the session over SSH it signed in with is ended."));
+
+                await WaitFor(screen, "This session was ended", CancellationToken);
+                await shell.Closed.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken);
+
+                Assert.That(instance.SSH!.Sessions.Select(session => session.Key), Is.EqualTo(new[] { SshFingerprint.Sha256(adminKey.PublicKeyBlob) }));
+
+            }
+
+            // Without a session.
+            Assert.That(await Run([ "user", "keys", "admin", "add", .. line.Split(' ') ]),  Does.Contain("may sign in over SSH"));
+            Assert.That(await Run("user", "keys", "admin", "remove", SshFingerprint.Sha256(other.PublicKeyBlob)),
+                        Does.Contain("; no session over SSH was signed in with it."));
 
             Assert.That(await Run("user", "add", "bob", "bobs-password"), Does.Contain("'bob'"));
             Assert.That(await Run([ "user", "keys", "bob", "add", .. line.Split(' ') ]), Does.Contain("may sign in"));

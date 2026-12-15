@@ -364,6 +364,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                                      Keys           = SSHKeys,
                                                      Totp           = Totp,
                                                      Replication    = Replication,
+                                                     // One brake for guesses over HTTP and over SSH.
+                                                     Throttle       = Server.Throttle,
                                                      HostKey        = await LoadOrCreateHostKey(),
                                                      ListenAddress  = SSHListenAddress(Settings.SSHListenAddress)
                                                                           ?? throw new ArgumentException($"'{Settings.SSHListenAddress}' is no address to listen on."),

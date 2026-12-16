@@ -204,6 +204,32 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
 
         [Test]
         [CancelAfter(30_000)]
+        public async Task APasswordOfFewerThanTwelveCharacters_IsRefused(CancellationToken CancellationToken)
+        {
+
+            await using var instance = New(Settings(UseTLS: false));
+
+            var never  = new TaskCompletionSource().Task;
+            var output = new StringWriter();
+
+            await new MimirCLI(instance).RunCommandsFrom(new StringReader("user add alice too-short\n" +
+                                                                          "user add bob bobs-password\n" +
+                                                                          "user passwd bob short\n"),
+                                                         output,
+                                                         never).WaitAsync(CancellationToken);
+
+            Assert.Multiple(() => {
+                Assert.That(instance.Accounts.Find("alice"),                         Is.Null, "not added");
+                Assert.That(instance.Accounts.Authenticate("bob", "bobs-password"), Is.Not.Null, "the password kept");
+                Assert.That(output.ToString(),                                       Does.Contain("A password has 12 characters at least; this one has 9.").And.
+                                                                                     Contain("A password has 12 characters at least; this one has 5.").And.
+                                                                                     Not.Contain("(Parameter"));
+            });
+
+        }
+
+        [Test]
+        [CancelAfter(30_000)]
         public async Task CommandsFromAPipe_AreRun_UntilQuit(CancellationToken CancellationToken)
         {
 

@@ -236,7 +236,7 @@ journal. See [docs/systemd.md](docs/systemd.md).
 |---------|--------------|
 | `status` | since when it runs, where it answers, its logins, mounts, sessions, shared links and locks |
 | `config` | the banner once more |
-| `user list` / `add <login> [<pw>]` / `passwd <login> [<pw>]` / `groups <login> [<group>…]` / `remove <login>` | the logins; without a password one is made up and shown once; `remove` takes their SSH keys, links and locks along |
+| `user list` / `add <login> [<pw>]` / `passwd <login> [<pw>]` / `groups <login> [<group>…]` / `remove <login>` | the logins; without a password one is made up (20 characters) and shown once, a password given has 12 characters at least; `remove` takes their SSH keys, links and locks along |
 | `user keys <login>` / `keys <login> add <public key>` / `keys <login> remove <fingerprint>` | a login's SSH keys — for SFTP, and for the command line where it is in `@admins` |
 | `user quota <login> [<size>\|none]` | how much a login may keep in its private directory — `500M`, `10G`, `1.5T` — and how much it keeps |
 | `mount list` / `add <path> <dir>` / `remove <path>` / `grant <path> <login\|@group\|*> r\|rw\|none` | the shared directories and who may read or write them |

@@ -397,7 +397,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
             => $"{CommandName} [list | add <login> [<password>] | passwd <login> [<password>] | groups <login> [<group>...] | " +
                $"keys <login> [add <public key> | remove <fingerprint>] | totp <login> [new | remove] | quota <login> [<size> | none] | remove <login>] - " +
-                "the logins; without a password one is made up and shown once; 'groups' with groups replaces the ones the login is in; " +
+                $"the logins; without a password one is made up and shown once, a password given has {Accounts.MinPasswordLength} characters at least; " +
+                "'groups' with groups replaces the ones the login is in; " +
                $"'keys' are its SSH keys - the logins of @{Configuration.AdminGroup} get the command line over SSH with them; " +
                 "'totp new' makes the secret of its time-based one-time passwords, for HTTPS and SSH, and shows it once; " +
                 "'quota' is how much it may keep in its private directory: 500M, 10G, or none";

@@ -76,10 +76,15 @@ and `--data` point into `/var/lib/mimir`.
 ```
 /opt/mimir/MimirCLI \
     --hostname files.example.org \
+    --web-listen any \
     --authorize-ssh-key admin=/etc/mimir/admin.pub \
     --systemd-unit \
   | sudo tee /etc/systemd/system/mimir.service
 ```
+
+`--web-listen any` lets other machines in. Without it the web port listens on
+localhost only, which is right behind a reverse proxy on the same machine and
+nowhere else; the unit says so in a comment at its top.
 
 Look at the unit before you go on. The comments at its top say the same as
 this page, in short.
@@ -139,7 +144,8 @@ terminal; `user passwd admin` gives `admin` a password of your choosing.
 ## 6. A real certificate
 
 The first start generates a self-signed certificate. For one from Let's
-Encrypt, add `--port 443 --acme <e-mail>` to the switches in step 3: the unit
+Encrypt, add `--web-port 443 --acme <e-mail>` to the switches in step 3 —
+`--acme` needs the `--web-listen any` that is there already: the unit
 then gets `CAP_NET_BIND_SERVICE`, and the certificate is proven on port 443 and
 renewed while the service runs, kept in `/var/lib/mimir/config/acme/`. Port 443
 has to be reachable from the Internet; port 80 is not needed.

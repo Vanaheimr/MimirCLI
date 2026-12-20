@@ -88,11 +88,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 Usage.Say(Console.Error, e switch {
 
                     SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse }
-                        => $"The file server could not start: {(created?.Server is null ? $"port {settings.Port}" : $"the SSH port {settings.SSHPort}")} is in use already. " +
-                           $"Another instance? {(created?.Server is null ? "--port" : "--ssh-port")} chooses another.",
+                        => $"The file server could not start: {(created?.Server is null ? $"the web port {settings.WebPort}" : $"the SSH port {settings.SSHPort}")} is in use already. " +
+                           $"Another instance? {(created?.Server is null ? "--web-port" : "--ssh-port")} chooses another.",
 
                     SocketException { SocketErrorCode: SocketError.AccessDenied }
-                        => $"The file server could not start: it may not bind port {(created?.Server is null ? settings.Port : settings.SSHPort)}. Ports below 1024 need privileges: " +
+                        => $"The file server could not start: it may not bind port {(created?.Server is null ? settings.WebPort : settings.SSHPort)}. Ports below 1024 need privileges: " +
                             "CAP_NET_BIND_SERVICE on Linux, or a port-forward.",
 
                     System.Security.Cryptography.CryptographicException
@@ -199,22 +199,22 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
                     #region Where it listens
 
-                    case "--port":
+                    case "--web-port":
                         if (Port(Arguments, ref i, flag) is not UInt16 port)
                             return 2;
-                        Settings.Port = port;
+                        Settings.WebPort = port;
                         break;
 
-                    case "--listen":
+                    case "--web-listen":
                         if (Value(Arguments, ref i, flag, "an IP address, 'any' or 'localhost'") is not String listen)
                             return 2;
                         if (MimirInstance.ListenAddress(listen) is null)
                         {
-                            Usage.Say(Console.Error, $"{flag}: '{listen}' is no address. 'any' for every IPv4 and IPv6 address, " +
-                                                     "'localhost' for this machine only, or one IPv4 or IPv6 address.");
+                            Usage.Say(Console.Error, $"{flag}: '{listen}' is no address. 'localhost' for this machine only, " +
+                                                     "'any' for every IPv4 and IPv6 address, or one IPv4 or IPv6 address.");
                             return 2;
                         }
-                        Settings.ListenAddress = listen;
+                        Settings.WebListenAddress = listen;
                         break;
 
                     #endregion
@@ -400,15 +400,22 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 return 2;
             }
 
+            if (Settings.UseAcme && MimirInstance.IsLoopbackOnly(Settings.WebListenAddress))
+            {
+                Usage.Say(Console.Error, $"--acme needs the web port reachable from outside: the certificate authority proves {Settings.Hostname} " +
+                                         $"on it, and it listens on {Settings.WebListenAddress} only. '--web-listen any' lets other machines in.");
+                return 2;
+            }
+
             if (!Settings.SSHEnabled && Settings.AuthorizeSSHKeys.Count > 0)
             {
                 Usage.Say(Console.Error, "--no-ssh and --authorize-ssh-key contradict each other: a key is for SSH.");
                 return 2;
             }
 
-            if (Settings.SSHEnabled && Settings.Port == Settings.SSHPort && Settings.Port != 0)
+            if (Settings.SSHEnabled && Settings.WebPort == Settings.SSHPort && Settings.WebPort != 0)
             {
-                Usage.Say(Console.Error, $"The web and SSH ports have to differ: both are {Settings.Port}.");
+                Usage.Say(Console.Error, $"The web and SSH ports have to differ: both are {Settings.WebPort}.");
                 return 2;
             }
 

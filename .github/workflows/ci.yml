@@ -126,7 +126,7 @@ jobs:
           tmp="$(mktemp -d)"
           dotnet MimirCLI/bin/Release/net11.0/MimirCLI.dll \
               --hostname  ci.example.org \
-              --port      18443 \
+              --web-port  18443 \
               --config    "$tmp/config" \
               --data      "$tmp/data" \
               > "$tmp/console.log" 2>&1 &

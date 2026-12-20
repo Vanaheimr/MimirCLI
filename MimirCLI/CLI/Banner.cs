@@ -73,7 +73,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
             }
 
-            Add("web",             $"{Server.URL} - listening on {settings.ListenAddress}, port {Server.Server?.Port ?? settings.Port}");
+            Add("web",             $"{Server.URL} - " +
+                                   (MimirInstance.IsLoopbackOnly(settings.WebListenAddress)
+                                        ? $"listening on {settings.WebListenAddress} only,\n" +
+                                          $"port {Server.Server?.Port ?? settings.WebPort} - '--web-listen any' lets other machines in"
+                                        : $"listening on {settings.WebListenAddress}, port {Server.Server?.Port ?? settings.WebPort}"));
             Add("WebDAV",          $"{Server.URL}dav/\n" +
                                     "the files as a network drive, signed in with a login");
             if (Server.SSH is MimirSshServer ssh)
@@ -221,20 +225,18 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
             }
 
-            if (Server.Certificate is null && settings.ListenAddress != "localhost")
-                said.Add("Plain HTTP on every address: passwords cross the network in the clear. Only behind a reverse " +
-                         "proxy that speaks TLS for this server, or '--listen localhost'.");
+            if (Server.Certificate is null && !MimirInstance.IsLoopbackOnly(settings.WebListenAddress))
+                said.Add("Plain HTTP to other machines: passwords cross the network in the clear. Only behind a reverse " +
+                         "proxy that speaks TLS for this server, or '--web-listen localhost'.");
 
             if (Server.Acme is AcmeCertificates acmeCertificates)
             {
 
-                if (settings.ListenAddress == "localhost")
-                    said.Add($"--acme with '--listen localhost': {acmeCertificates.Authority} cannot reach this server to prove " +
-                             $"{settings.Hostname}, so no certificate comes.");
-
-                else if (Server.Server?.Port is UInt16 port && port != 443)
+                // --acme with the web port on the loopback only is turned away
+                // before a start: the certificate authority could not reach it.
+                if (Server.Server?.Port is UInt16 port && port != 443)
                     said.Add($"{acmeCertificates.Authority} proves {settings.Hostname} on its port 443, and this server listens on " +
-                             $"{port}: a port-forward from 443 to {port} is needed, or --port 443.");
+                             $"{port}: a port-forward from 443 to {port} is needed, or --web-port 443.");
 
             }
 

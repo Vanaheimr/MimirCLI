@@ -45,14 +45,15 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
         // 8443 so the server runs anywhere without root. For a real Internet-facing server change it
         // to 443 (needs CAP_NET_BIND_SERVICE on Linux, or a port-forward).
-        /// <summary>The HTTPS port - the web frontend and, in later steps, the API and WebDAV.</summary>
-        public const UInt16    Port                     = 8443;
+        /// <summary>The web port: the frontend, the HTTP API, WebDAV, sync clients and peers.</summary>
+        public const UInt16    WebPort                  = 8443;
 
         /// <summary>
-        /// The address the port is bound on: "any" for every IPv4 and IPv6 address - a file server is
-        /// there to be reached from other machines - "localhost" for this machine only, or one address.
+        /// The address the web port is bound on: "localhost" for this machine only - nothing is
+        /// reached from elsewhere before a switch says so (--web-listen any), as with SSH - "any" for
+        /// every IPv4 and IPv6 address, or one address.
         /// </summary>
-        public const String    ListenAddress            = "any";
+        public const String    WebListenAddress         = "localhost";
 
         #endregion
 

@@ -88,8 +88,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Systemd
                 arguments.AddRange([ "--data",   StateDirectory + "/data" ]);
 
             UInt16[] ports    = Settings.SSHEnabled
-                                    ? [ Settings.Port, Settings.SSHPort ]
-                                    : [ Settings.Port ];
+                                    ? [ Settings.WebPort, Settings.SSHPort ]
+                                    : [ Settings.WebPort ];
 
             var      lowPorts = ports.Where(port => port is > 0 and < 1024).ToArray();
 
@@ -104,6 +104,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Systemd
 
             if (Settings.SSHEnabled)
                 yield return $"# The command line is served over SSH: ssh -p {Settings.SSHPort} <login>@127.0.0.1, with a key.";
+
+            if (MimirInstance.IsLoopbackOnly(Settings.WebListenAddress))
+                yield return $"# The web port {Settings.WebPort} listens on {Settings.WebListenAddress} only: --web-listen any lets other machines in.";
 
             yield return  "# A mount the service is to write outside the state directory needs it on";
             yield return  "# a ReadWritePaths= line below, and the service's user - made up by";

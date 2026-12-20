@@ -55,8 +55,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
             => new () {
                    ConfigDirectory  = Path.Combine(directory, "config"),
                    DataDirectory    = Path.Combine(directory, "data"),
-                   ListenAddress    = "localhost",
-                   Port             = 0,
+                   WebListenAddress = "localhost",
+                   WebPort          = 0,
                    SSHPort          = 0,
                    UseTLS           = UseTLS,
                    ConsoleLogLevel  = null,
@@ -171,6 +171,24 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
 
             // The self-signed certificate's SHA-256, for sync clients and peers to pin.
             Assert.That(lines.Any(line => line.Contains($"SHA-256 {instance.CertificateFingerprint}")), Is.True);
+
+        }
+
+        [TestCase("localhost")]
+        [TestCase("127.0.0.1")]
+        public async Task Banner_SaysTheWebPortIsForThisMachineOnly_AndHowToOpenIt(String Listen)
+        {
+
+            var settings = Settings();
+            settings.WebListenAddress = Listen;
+
+            await using var instance = New(settings);
+            await instance.Start();
+
+            var banner = String.Join("\n", Banner.Lines(instance));
+
+            Assert.That(banner, Does.Contain($"listening on {Listen} only,\n"));
+            Assert.That(banner, Does.Contain($"port {instance.Server!.Port} - '--web-listen any' lets other machines in"));
 
         }
 
@@ -448,8 +466,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
                 => new () {
                        ConfigDirectory  = Path.Combine(directory, Name, "config"),
                        DataDirectory    = Path.Combine(directory, Name, "data"),
-                       ListenAddress    = "localhost",
-                       Port             = 0,
+                       WebListenAddress = "localhost",
+                       WebPort          = 0,
                        SSHEnabled       = false,
                        UseTLS           = false,
                        ConsoleLogLevel  = null,

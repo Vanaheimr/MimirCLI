@@ -70,8 +70,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
                    Hostname           = Hostname,
                    ConfigDirectory    = Path.Combine(directory, "config"),
                    DataDirectory      = Path.Combine(directory, "data"),
-                   ListenAddress      = "localhost",
-                   Port               = 0,
+                   WebListenAddress   = "localhost",
+                   WebPort            = 0,
                    SSHEnabled         = false,
                    ConsoleLogLevel    = null,
                    Service            = Systemd.SystemdService.None,
@@ -245,14 +245,14 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
 
                 var settings = new ServerSettings();
 
-                Assert.That(Program.Parse([ "--hostname", Hostname, "--acme", "admin@example.org", "--acme-staging" ], settings), Is.Null);
+                Assert.That(Program.Parse([ "--hostname", Hostname, "--web-listen", "any", "--acme", "admin@example.org", "--acme-staging" ], settings), Is.Null);
                 Assert.That(settings.UseAcme,           Is.True);
                 Assert.That(settings.AcmeContact,       Is.EqualTo("admin@example.org"));
                 Assert.That(settings.AcmeDirectoryURL,  Is.EqualTo(Hermod.ACME.ACMEClient.LetsEncryptStaging));
 
                 var other = new ServerSettings();
 
-                Assert.That(Program.Parse([ "--hostname", Hostname, "--acme", "admin@example.org", "--acme-directory", "https://ca.example.org/acme/directory" ], other), Is.Null);
+                Assert.That(Program.Parse([ "--hostname", Hostname, "--web-listen", "any", "--acme", "admin@example.org", "--acme-directory", "https://ca.example.org/acme/directory" ], other), Is.Null);
                 Assert.That(other.AcmeDirectoryURL, Is.EqualTo(new Uri("https://ca.example.org/acme/directory")));
 
                 Assert.That(new ServerSettings().AcmeDirectoryURL, Is.EqualTo(Hermod.ACME.ACMEClient.LetsEncrypt), "Let's Encrypt by default");
@@ -264,12 +264,15 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
                              ([ "--hostname", Hostname, "--acme", "admin@example.org", "--no-tls" ],              "--no-tls and --acme contradict"),
                              ([ "--hostname", Hostname, "--acme", "admin@example.org", "--acme-directory", "ftp://x" ], "is no URL of an ACME directory"),
                              ([ "--acme", "admin@example.org" ],                                                  "needs the public hostname"),
-                             ([ "--hostname", "192.0.2.7", "--acme", "admin@example.org" ],                       "needs the public hostname")
+                             ([ "--hostname", "192.0.2.7", "--acme", "admin@example.org" ],                       "needs the public hostname"),
+                             ([ "--hostname", Hostname, "--acme", "admin@example.org" ],                          "it listens on localhost only. '--web-listen any' lets other machines in"),
+                             ([ "--hostname", Hostname, "--acme", "admin@example.org", "--web-listen", "127.0.0.1" ], "it listens on 127.0.0.1 only"),
+                             ([ "--hostname", Hostname, "--acme", "admin@example.org", "--web-listen", "[::1]" ],  "it listens on [::1] only")
                          })
                 {
                     error.GetStringBuilder().Clear();
                     Assert.That(Program.Parse(arguments, new ServerSettings()), Is.EqualTo(2), String.Join(" ", arguments));
-                    Assert.That(error.ToString(), Does.Contain(said), String.Join(" ", arguments));
+                    Assert.That(System.Text.RegularExpressions.Regex.Replace(error.ToString(), @"\s+", " "), Does.Contain(said), String.Join(" ", arguments));
                 }
 
                 var pfx = Path.Combine(directory, "given.pfx");

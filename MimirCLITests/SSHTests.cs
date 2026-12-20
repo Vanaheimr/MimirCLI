@@ -66,8 +66,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
             var settings = new ServerSettings {
                                ConfigDirectory  = Path.Combine(directory, "config"),
                                DataDirectory    = Path.Combine(directory, "data"),
-                               ListenAddress    = "localhost",
-                               Port             = 0,
+                               WebListenAddress = "localhost",
+                               WebPort          = 0,
                                SSHPort          = 0,
                                UseTLS           = false,
                                ConsoleLogLevel  = null,
@@ -329,8 +329,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
             var settings = new ServerSettings {
                                ConfigDirectory  = Path.Combine(directory, "config2"),
                                DataDirectory    = Path.Combine(directory, "data2"),
-                               ListenAddress    = "localhost",
-                               Port             = 0,
+                               WebListenAddress = "localhost",
+                               WebPort          = 0,
                                SSHEnabled       = false,
                                UseTLS           = false,
                                ConsoleLogLevel  = null,
@@ -436,8 +436,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
             => new (new ServerSettings {
                         ConfigDirectory  = Path.Combine(directory, "config"),
                         DataDirectory    = Path.Combine(directory, "data"),
-                        ListenAddress    = "localhost",
-                        Port             = 0,
+                        WebListenAddress = "localhost",
+                        WebPort          = 0,
                         SSHPort          = 0,
                         UseTLS           = false,
                         ConsoleLogLevel  = null,

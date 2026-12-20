@@ -49,19 +49,21 @@ start makes what it does not find — and says so in its banner:
 - an SSH host key for the command line over SSH.
 
 Then <https://localhost:8443/> answers (the browser will warn about the
-self-signed certificate). Everything it writes is in `MimirCLI/config/` and
-`MimirCLI/data/` — see [`config/README.md`](MimirCLI/config/README.md).
+self-signed certificate) — on this machine only, as the SSH port does:
+`--web-listen any` lets other machines in. Everything it writes is in
+`MimirCLI/config/` and `MimirCLI/data/` — see
+[`config/README.md`](MimirCLI/config/README.md).
 
 ```powershell
 dotnet run --project MimirCLI\MimirCLI -- --help
 ```
 
 lists the switches (all commands here are run from the folder the clone was
-made in): hostname, port, listen address, certificate or `--acme`, SSH, the
-configuration and data directories, `--frontend <dir>` to serve the frontend
-from `npm run watch` instead of the built-in one, the console log level, and
-`--systemd-unit`. `--port 0` and `--ssh-port 0` let the system pick the ports;
-the banner names the ones it picked.
+made in): hostname, web port and its listen address, certificate or `--acme`,
+SSH, the configuration and data directories, `--frontend <dir>` to serve the
+frontend from `npm run watch` instead of the built-in one, the console log
+level, and `--systemd-unit`. `--web-port 0` and `--ssh-port 0` let the system pick the
+ports; the banner names the ones it picked.
 
 Sign in there with `admin` and the password the first start showed (`<pw>`
 below). From a
@@ -92,7 +94,8 @@ ever gives away what its login may still change: see
 
 ## As a network drive
 
-The files are a network drive over WebDAV at `https://<host>:8443/dav/`,
+The files are a network drive over WebDAV at `https://<host>:8443/dav/`
+(from another machine with `--web-listen any`),
 signed in with a login and its password; the file browser shows the address
 of every folder below its list. See [the rules](libs/Mimir/README.md#webdav).
 
@@ -198,14 +201,17 @@ nor SFTP.
 ## A certificate from Let's Encrypt
 
 ```powershell
-dotnet run --project MimirCLI\MimirCLI -- --hostname files.example.org --port 443 --acme admin@example.org
+dotnet run --project MimirCLI\MimirCLI -- --hostname files.example.org --web-listen any --web-port 443 --acme admin@example.org
 ```
 
 gets the certificate for the hostname from Let's Encrypt and renews it while
 the server runs; the address is the account's contact, and `--acme` agrees to
 Let's Encrypt's terms of service. The name is proven on port 443 of the
-hostname, on the server's own HTTPS port (tls-alpn-01): `--port 443`, or a
-port-forward from 443 to the port it listens on. No port 80 is needed.
+hostname, on the server's own web port (tls-alpn-01): `--web-port 443`, or a
+port-forward from 443 to the port it listens on. No port 80 is needed. The
+web port has to be reachable from outside, so `--acme` takes `--web-listen
+any` (or the one public address): with the port on localhost only, the server
+does not start, and says why.
 
 - Until the certificate is there, the self-signed one of the first start is
   shown, and a certificate authority that cannot be reached stops nothing: it
@@ -233,12 +239,13 @@ journal. See [docs/systemd.md](docs/systemd.md).
 
 ## On the Internet
 
-**Ports.** Open the HTTPS port and, only if it is wanted, the SSH port.
-Nothing else is needed, and no port 80.
+**Ports.** Open the web port and, only if it is wanted, the SSH port.
+Nothing else is needed, and no port 80. Both listen on localhost only until a
+switch says otherwise.
 
 | Port | What comes over it | Open it when |
 |------|--------------------|--------------|
-| 443 with `--port 443 --acme`, else 8443 | the browser, the HTTP API, WebDAV, links, sync clients, peers; the proof for Let's Encrypt | always |
+| 443 with `--web-port 443 --acme`, else 8443 | the browser, the HTTP API, WebDAV, links, sync clients, peers; the proof for Let's Encrypt | always: `--web-listen any` |
 | 8022 | SFTP, sync over SSH, the command line for `@admins` | SFTP or sync over SSH is wanted: `--ssh-listen any`, as it listens on the loopback only otherwise |
 
 Over SSH a login signs in with a key or a one-time password, never with its

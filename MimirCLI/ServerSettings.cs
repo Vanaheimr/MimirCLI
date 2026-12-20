@@ -38,11 +38,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// <summary>The name the server gives itself.</summary>
         public String     ServerName            { get; set; } = Configuration.ServerName;
 
-        /// <summary>The HTTP(S) port; 0 for one the operating system picks - in the tests.</summary>
-        public UInt16     Port                  { get; set; } = Configuration.Port;
+        /// <summary>The web port, HTTP(S); 0 for one the operating system picks - in the tests.</summary>
+        public UInt16     WebPort               { get; set; } = Configuration.WebPort;
 
         /// <summary>"any", "localhost" or one IP address.</summary>
-        public String     ListenAddress         { get; set; } = Configuration.ListenAddress;
+        public String     WebListenAddress      { get; set; } = Configuration.WebListenAddress;
 
         #endregion
 

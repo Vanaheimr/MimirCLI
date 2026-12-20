@@ -59,7 +59,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
             var settings = new ServerSettings();
 
             Assert.That(Program.Parse([], settings), Is.Null);
-            Assert.That(settings.Port,             Is.EqualTo(Configuration.Port));
+            Assert.That(settings.WebPort,          Is.EqualTo(Configuration.WebPort));
+            Assert.That(settings.WebListenAddress, Is.EqualTo("localhost"), "nothing reached from elsewhere before a switch says so");
             Assert.That(settings.UseTLS,           Is.EqualTo(Configuration.UseTLS));
             Assert.That(settings.Hostname,         Is.EqualTo(Configuration.Hostname));
             Assert.That(settings.ConsoleLogLevel,  Is.EqualTo(LogLevel.Info));
@@ -76,12 +77,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
             var settings = new ServerSettings();
 
             Assert.That(Program.Parse([ "--ssh-port",          "0",
-                                        "--port",              "0",
+                                        "--web-port",          "0",
                                         "--ssh-listen",        "any",
                                         "--authorize-ssh-key", "admin=admin.pub" ], settings), Is.Null);
 
             Assert.That(settings.SSHPort,           Is.EqualTo(0));
-            Assert.That(settings.Port,              Is.EqualTo(0), "two ports the system picks are two different ones");
+            Assert.That(settings.WebPort,           Is.EqualTo(0), "two ports the system picks are two different ones");
             Assert.That(settings.SSHListenAddress,  Is.EqualTo("any"));
             Assert.That(settings.AuthorizeSSHKeys,  Is.EqualTo(new[] { ("admin", "admin.pub") }));
 
@@ -110,7 +111,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
                 Assert.That(unit, Does.Contain("--hostname files.example.org"));
                 Assert.That(unit.Split('\n').Single(line => line.StartsWith("ExecStart=")), Does.Not.Contain("--systemd-unit"));
                 Assert.That(unit.ReplaceLineEndings("\n"), Does.Contain("CapabilityBoundingSet=\n"), "no capability for 8443 and 8022");
+                Assert.That(unit, Does.Contain("listens on localhost only: --web-listen any lets other machines in"));
             });
+
+            output.GetStringBuilder().Clear();
+
+            Assert.That(Program.Parse([ "--systemd-unit", "--web-listen", "any" ], new ServerSettings()), Is.EqualTo(0));
+            Assert.That(output.ToString(), Does.Contain("--web-listen any").And.Not.Contain("localhost only"));
 
         }
 
@@ -123,16 +130,16 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
 
             Assert.That(Program.Parse([ "--hostname", "Files.Example.COM.",
                                         "--name",     "Family files",
-                                        "--port",     "443",
-                                        "--listen",   "127.0.0.1",
+                                        "--web-port",   "443",
+                                        "--web-listen", "192.0.2.7",
                                         "--config",   config,
                                         "--no-tls",
                                         "--quiet" ], settings), Is.Null);
 
             Assert.That(settings.Hostname,         Is.EqualTo("files.example.com"));
             Assert.That(settings.ServerName,       Is.EqualTo("Family files"));
-            Assert.That(settings.Port,             Is.EqualTo(443));
-            Assert.That(settings.ListenAddress,    Is.EqualTo("127.0.0.1"));
+            Assert.That(settings.WebPort,          Is.EqualTo(443));
+            Assert.That(settings.WebListenAddress, Is.EqualTo("192.0.2.7"));
             Assert.That(settings.ConfigDirectory,  Is.EqualTo(Path.GetFullPath(config)));
             Assert.That(settings.UsersFilePath,    Is.EqualTo(Path.Combine(Path.GetFullPath(config), "users.json")));
             Assert.That(settings.UseTLS,           Is.False);
@@ -153,22 +160,24 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
 
         }
 
-        [TestCase("--port")]
-        [TestCase("--port", "65536")]
-        [TestCase("--port", "-1")]
-        [TestCase("--port", "http")]
-        [TestCase("--listen", "everywhere")]
+        [TestCase("--web-port")]
+        [TestCase("--web-port", "65536")]
+        [TestCase("--web-port", "-1")]
+        [TestCase("--web-port", "http")]
+        [TestCase("--web-listen", "everywhere")]
+        [TestCase("--port", "443")]
+        [TestCase("--listen", "any")]
         [TestCase("--ssh-listen", "everywhere")]
         [TestCase("--ssh-port", "22x")]
         [TestCase("--authorize-ssh-key", "admin")]
         [TestCase("--authorize-ssh-key", "Admin=key.pub")]
         [TestCase("--authorize-ssh-key", "admin=")]
         [TestCase("--no-ssh", "--authorize-ssh-key", "admin=key.pub")]
-        [TestCase("--port", "8022", "--ssh-port", "8022")]
+        [TestCase("--web-port", "8022", "--ssh-port", "8022")]
         [TestCase("--log-level", "loud")]
         [TestCase("--certificate", "no-such-file.pfx")]
         [TestCase("--frontend", "no-such-directory")]
-        [TestCase("--hostname", "--port")]
+        [TestCase("--hostname", "--web-port")]
         [TestCase("--unknown")]
         public void Nonsense_EndsWith2(params String[] Arguments)
         {
@@ -224,6 +233,22 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
         public void ListenAddress_IsUnderstood(String Text, Boolean Understood)
         {
             Assert.That(MimirInstance.ListenAddress(Text) is not null, Is.EqualTo(Understood));
+        }
+
+        [TestCase("localhost",  true)]
+        [TestCase("LocalHost",  true)]
+        [TestCase("127.0.0.1",  true)]
+        [TestCase("127.0.0.2",  true)]
+        [TestCase("::1",        true)]
+        [TestCase("[::1]",      true)]
+        [TestCase("any",        false)]
+        [TestCase("0.0.0.0",    false)]
+        [TestCase("::",         false)]
+        [TestCase("192.0.2.7",  false)]
+        [TestCase("10.0.0",     false)]
+        public void IsLoopbackOnly_LetsInThisMachineAlone(String Text, Boolean LoopbackOnly)
+        {
+            Assert.That(MimirInstance.IsLoopbackOnly(Text), Is.EqualTo(LoopbackOnly));
         }
 
         [Test]

@@ -163,7 +163,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
         /// <summary>Where the frontend is in a browser.</summary>
         public String                 URL
-            => $"{(Certificate is not null ? "https" : "http")}://{Settings.Hostname}:{Server?.Port ?? Settings.Port}/";
+            => $"{(Certificate is not null ? "https" : "http")}://{Settings.Hostname}:{Server?.Port ?? Settings.WebPort}/";
 
         #endregion
 
@@ -317,9 +317,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
             Server = await MimirServer.Start(new MimirServerOptions {
                                                  FileSystem         = FileSystem,
-                                                 ListenAddress      = ListenAddress(Settings.ListenAddress)
-                                                                          ?? throw new ArgumentException($"'{Settings.ListenAddress}' is no address to listen on."),
-                                                 Port               = Settings.Port,
+                                                 ListenAddress      = ListenAddress(Settings.WebListenAddress)
+                                                                          ?? throw new ArgumentException($"'{Settings.WebListenAddress}' is no address to listen on."),
+                                                 Port               = Settings.WebPort,
                                                  Certificate        = FileCertificate,
                                                  CertificateChain   = Acme is AcmeCertificates acme ? () => acme.Current : null,
                                                  TLSALPN01Responder = Acme?.Responder,
@@ -535,6 +535,30 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                    System.Net.IPAddress.TryParse(text, out var address)
                        ? Hermod.IPAddress.FromDotNet(address)
                        : null;
+
+        }
+
+        #endregion
+
+        #region (static) IsLoopbackOnly(Text)
+
+        /// <summary>
+        /// Whether a listen setting lets in this machine alone: "localhost",
+        /// or a loopback address such as 127.0.0.1 or ::1.
+        /// </summary>
+        public static Boolean IsLoopbackOnly(String Text)
+        {
+
+            if (Text.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            var text = Text.StartsWith('[') && Text.EndsWith(']')
+                           ? Text[1..^1]
+                           : Text;
+
+            return ListenAddress(Text) is not null &&
+                   System.Net.IPAddress.TryParse(text, out var address) &&
+                   System.Net.IPAddress.IsLoopback(address);
 
         }
 

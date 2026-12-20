@@ -39,7 +39,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
         private static readonly String[] synopsis = [
             "[--hostname <name>]", "[--name <server name>]",
-            "[--port <number>]", "[--listen <address>]",
+            "[--web-port <number>]", "[--web-listen <address>]",
             "[--ssh-port <number>]", "[--ssh-listen <address>]", "[--no-ssh]",
             "[--authorize-ssh-key <login>=<file.pub>]",
             "[--certificate <file.pfx>]", "[--certificate-password <pw>]", "[--no-tls]",
@@ -75,10 +75,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             yield return "";
 
             yield return "Where it listens:";
-            foreach (var line in Switch("--port <number>",               $"the HTTPS port (default: {Configuration.Port}; on the Internet: 443; " +
-                                                                          "0 for one the system picks, which the banner shows)")) yield return line;
-            foreach (var line in Switch("--listen <address>",             "'any' for every IPv4 and IPv6 address, 'localhost' for this machine only, " +
-                                                                         $"or one address (default: {Configuration.ListenAddress})")) yield return line;
+            foreach (var line in Switch("--web-port <number>",           $"the web port: the browser, WebDAV, sync clients, peers (default: {Configuration.WebPort}; " +
+                                                                          "on the Internet: 443; 0 for one the system picks, which the banner shows)")) yield return line;
+            foreach (var line in Switch("--web-listen <address>",         "'localhost' for this machine only, 'any' for every IPv4 and IPv6 address, " +
+                                                                         $"or one address (default: {Configuration.WebListenAddress})")) yield return line;
             yield return "";
 
             yield return "SSH - SFTP for every login with a key, the command line for @" + Configuration.AdminGroup + ":";
@@ -99,7 +99,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             foreach (var line in Switch("--acme <e-mail>",                "the certificate for --hostname from Let's Encrypt, renewed while the server " +
                                                                           "runs; the address is the account's contact, and its terms of service are " +
                                                                           "agreed to. The name is proven on port 443 of the hostname (tls-alpn-01): " +
-                                                                          "--port 443, or a port-forward from 443. Until it is there, the self-signed " +
+                                                                          "--web-listen any, and --web-port 443 or a port-forward from 443. Until it is there, the self-signed " +
                                                                           "one is shown")) yield return line;
             foreach (var line in Switch("--acme-staging",                 "Let's Encrypt's staging instead, whose certificates nobody trusts - to try " +
                                                                           "it out without running into its rate limits")) yield return line;

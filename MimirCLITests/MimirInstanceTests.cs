@@ -95,6 +95,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
                 var banner = String.Join("\n", Banner.Lines(first));
 
                 Assert.That(banner, Does.Contain(password));
+                Assert.That(System.Text.RegularExpressions.Regex.Replace(banner, @"[\s│]+", " "),
+                            Does.Contain($"The password is for the web. SSH takes a key, never a password: user keys {Configuration.FirstAccountName} add <public key>"));
                 Assert.That(Banner.Lines(first, AtStart: false), Has.None.Contains(password));
 
             }

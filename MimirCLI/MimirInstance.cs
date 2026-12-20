@@ -152,11 +152,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
         /// <summary>Where the command line is reached over SSH, as ssh is told it.</summary>
         public String                 SSHCommand
-            => $"ssh -p {SSH?.Port ?? Settings.SSHPort} <login>@{(Settings.SSHListenAddress is "localhost" or "any" ? "127.0.0.1" : Settings.SSHListenAddress)}";
+            => $"ssh -p {SSH?.Port ?? Settings.SSHPort} <login>@{SSHHost(Settings)}";
 
         /// <summary>Where the files are reached over SFTP, as sftp is told it.</summary>
         public String                 SFTPCommand
-            => $"sftp -P {SSH?.Port ?? Settings.SSHPort} <login>@{(Settings.SSHListenAddress is "localhost" or "any" ? "127.0.0.1" : Settings.SSHListenAddress)}";
+            => $"sftp -P {SSH?.Port ?? Settings.SSHPort} <login>@{SSHHost(Settings)}";
 
         /// <summary>When it was started.</summary>
         public DateTimeOffset         StartedAt                 { get; private set; }
@@ -559,6 +559,33 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             return ListenAddress(Text) is not null &&
                    System.Net.IPAddress.TryParse(text, out var address) &&
                    System.Net.IPAddress.IsLoopback(address);
+
+        }
+
+        #endregion
+
+        #region (static) SSHHost(Settings)
+
+        /// <summary>
+        /// Where ssh and sftp are pointed, as the banner shows them: the
+        /// hostname when SSH listens on every address - the command for
+        /// another machine - 127.0.0.1 for "localhost" and for a server that
+        /// has no hostname of its own, or the one address SSH listens on.
+        /// </summary>
+        public static String SSHHost(ServerSettings Settings)
+        {
+
+            var listen = Settings.SSHListenAddress;
+
+            if (listen.Equals("any", StringComparison.OrdinalIgnoreCase))
+                return Settings.Hostname.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                           ? "127.0.0.1"
+                           : Settings.Hostname;
+
+            if (listen.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+                return "127.0.0.1";
+
+            return listen;
 
         }
 

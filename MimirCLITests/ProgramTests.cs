@@ -251,6 +251,16 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
             Assert.That(MimirInstance.IsLoopbackOnly(Text), Is.EqualTo(LoopbackOnly));
         }
 
+        [TestCase("localhost",  "files.example.org",  "127.0.0.1")]
+        [TestCase("any",        "files.example.org",  "files.example.org")]
+        [TestCase("ANY",        "files.example.org",  "files.example.org")]
+        [TestCase("any",        "localhost",          "127.0.0.1")]
+        [TestCase("192.0.2.7",  "files.example.org",  "192.0.2.7")]
+        public void SSHHost_IsTheHostname_WhenSSHListensOnEveryAddress(String Listen, String Hostname, String Expected)
+        {
+            Assert.That(MimirInstance.SSHHost(new ServerSettings { SSHListenAddress = Listen, Hostname = Hostname }), Is.EqualTo(Expected));
+        }
+
         [Test]
         public void MadeUpPasswords_AreLongAndDifferent()
         {

@@ -185,6 +185,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             var said      = new List<String>();
             var settings  = Server.Settings;
 
+            // SSH never takes a password - what a made-up one is for, and what is.
+            String[] passwordIsForTheWeb = [ "  The password is for the web. SSH takes a key, never a password:",
+                                             $"    user keys {Configuration.FirstAccountName} add <public key>" ];
+
             if (AtStart && Server.Generated.Count > 0)
             {
                 said.Add("First start - generated:");
@@ -198,6 +202,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 said.Add($"  Its password is not in the journal. Read it once, then delete the file:");
                 said.Add($"    sudo cat {file}");
                 said.Add($"  'user passwd {Configuration.FirstAccountName}' changes it, 'user add <name>' adds another.");
+                said.AddRange(passwordIsForTheWeb);
             }
 
             else if (AtStart && Server.FirstStartFileProblem is String problem)
@@ -212,6 +217,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 said.Add($"There was no login, so one was made up for you, shown this once:");
                 said.Add($"  login '{Configuration.FirstAccountName}', password '{password}'");
                 said.Add($"  'user passwd {Configuration.FirstAccountName}' changes it, 'user add <name>' adds another.");
+                said.AddRange(passwordIsForTheWeb);
             }
 
             foreach (var mount in Server.Mounts.All)

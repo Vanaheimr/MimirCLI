@@ -47,13 +47,13 @@ jobs:
           submodules: recursive
 
       # The only difference to CI: the libraries at the newest commit of their
-      # default branch, not at the gitlinks. Hermod and Styx call theirs
-      # master, Mimir calls its main.
+      # default branch, not at the gitlinks. Hermod, Styx and
+      # MetrologicalCBOR.NET call theirs master, Mimir calls its main.
       - name: The libraries at their newest commit
         shell: bash
         run: |
           set -eu
-          for entry in Hermod:master Styx:master Mimir:main; do
+          for entry in Hermod:master Styx:master MetrologicalCBOR.NET:master Mimir:main; do
               library="${entry%%:*}"
               branch="${entry##*:}"
               pinned="$(git -C libs/$library rev-parse --short=8 HEAD)"

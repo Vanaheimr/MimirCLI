@@ -140,12 +140,14 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         #region (protected override) GetPrompt()
 
         /// <summary>
-        /// The server's hostname, because the consoles of a test server and the
-        /// real one look alike otherwise.
+        /// Who types here at which server: the login signed in over SSH, or
+        /// "mimir" on the console, which has none - and the server's hostname,
+        /// because the consoles of a test server and the real one look alike
+        /// otherwise.
         /// </summary>
         protected override String GetPrompt()
 
-            => $"mimir@{Server.Settings.Hostname}> ";
+            => $"{Login ?? "mimir"}@{Server.Settings.Hostname}> ";
 
         #endregion
 

@@ -136,6 +136,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
             _ = ReadInto(shell, screen, CancellationToken);
 
             await WaitFor(screen, $"signed in as '{Configuration.FirstAccountName}'", CancellationToken);
+            await WaitFor(screen, $"{Configuration.FirstAccountName}@{instance.Settings.Hostname}> ", CancellationToken);
 
             await shell.WriteAsync("who\r", CancellationToken);
             await WaitFor(screen, "<- you", CancellationToken);

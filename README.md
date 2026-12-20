@@ -26,7 +26,8 @@ with Tab completion while the server runs.
 > keeps a folder alike with them, going to another server when its own is
 > down. The program around it, [MimirSyncClientCLI](https://github.com/Vanaheimr/MimirSyncClientCLI),
 > keeps folders of a computer alike with the servers on Windows, macOS and
-> Linux, in the background from sign-in on. Not for the Internet yet.
+> Linux, in the background from sign-in on. For a server on the Internet,
+> see [On the Internet](#on-the-internet).
 
 ## Run it
 
@@ -229,6 +230,84 @@ writes a service unit for these switches — `Type=notify`, a user of its own,
 its folders in `/var/lib/mimir` — and starts nothing. The first start's
 password goes into `/var/lib/mimir/first-start.txt` rather than into the
 journal. See [docs/systemd.md](docs/systemd.md).
+
+## On the Internet
+
+**Ports.** Open the HTTPS port and, only if it is wanted, the SSH port.
+Nothing else is needed, and no port 80.
+
+| Port | What comes over it | Open it when |
+|------|--------------------|--------------|
+| 443 with `--port 443 --acme`, else 8443 | the browser, the HTTP API, WebDAV, links, sync clients, peers; the proof for Let's Encrypt | always |
+| 8022 | SFTP, sync over SSH, the command line for `@admins` | SFTP or sync over SSH is wanted: `--ssh-listen any`, as it listens on the loopback only otherwise |
+
+Over SSH a login signs in with a key or a one-time password, never with its
+password; the command line takes `@admins` with a key only. `--no-ssh` closes
+the port altogether.
+
+**What the server does by itself.**
+
+- **Wrong secrets.** Wrong passwords, one-time passwords, signatures of a
+  sign-in with a key and peer secrets are counted per address, over HTTP and
+  SSH together; an IPv6 address counts with its /64. 5 cost nothing; after
+  them the address waits 1 second for its next attempt, then 2, 4 and so on,
+  up to 15 minutes, answered 429 over HTTP and turned away over SSH.
+- **Connections.** An address holds 100 connections at most.
+- **Slow clients.** A request header, the JSON of a sign-in and a body nobody
+  reads get 30 seconds; only an upload of somebody signed in may take hours.
+- **Passwords.** A new one has 12 characters at least.
+- **The certificate.** `--acme` gets it from Let's Encrypt and renews it; see
+  [above](#a-certificate-from-lets-encrypt).
+
+**fail2ban.** It can turn the same wrong secrets away at the firewall. Every
+one the server counts is a warning that names the address it came from:
+
+```text
+12:00:01.234 [WRN] Sign-in as 'alice' from 192.0.2.7 failed: wrong login or password.
+12:00:01.567 [WRN] Sign-in over SSH as 'alice' from 198.51.100.4 failed: wrong one-time password.
+```
+
+The same comes from `HTTP Basic as` (WebDAV), `A one-time password as`,
+`Sign-in with an SSH key as`, `Wrong password for the share` and
+`Replication: a request from ... without the secret of a peer`. A key that
+an SSH client merely tries is no warning: a client tries every key it has.
+For the systemd service of [docs/systemd.md](docs/systemd.md), whose log is in
+the journal, `/etc/fail2ban/filter.d/mimir.conf`:
+
+```ini
+[Definition]
+failregex = ^\S+ \[WRN\] (?:Sign-in(?: over SSH| with an SSH key)?|HTTP Basic|A one-time password) as '.*' from <ADDR> failed: [^']*$
+            ^\S+ \[WRN\] Wrong password for the share \S+ from <ADDR>\.$
+            ^\S+ \[WRN\] Replication: a request from <ADDR> without the secret of a peer\.$
+journalmatch = _SYSTEMD_UNIT=mimir.service
+```
+
+and `/etc/fail2ban/jail.d/mimir.conf`, with the ports it listens on:
+
+```ini
+[mimir]
+enabled  = true
+backend  = systemd
+port     = 443,8022
+maxretry = 10
+findtime = 10m
+bantime  = 1h
+```
+
+The login comes before the address and the line ends with the server's own
+words, so that a login made up to look like an address bans nobody else.
+With 10 in 10 minutes, somebody who goes on guessing after the server's 5
+free attempts is banned within a minute, and somebody who mistypes a few
+times is not. fail2ban bans the one address, the server counts the whole /64.
+`sudo fail2ban-regex systemd-journal mimir` shows what the filter finds in
+the journal.
+
+**Updates.** Mimir, Hermod (HTTP, TLS, SSH) and Styx come from this repository
+and its submodules: `git pull --recurse-submodules`, build, and replace the
+program as in [Updating](docs/systemd.md#updating); what the server keeps
+stays. The .NET runtime, and the OpenSSL it uses for TLS on Linux, come with
+the distribution's updates: the server takes a new one at its next restart,
+`sudo systemctl restart mimir`.
 
 ## At the prompt
 

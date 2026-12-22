@@ -40,7 +40,7 @@ dotnet run --project MimirCLI\MimirCLI
 ```
 
 The first build runs `npm install` and webpack for the frontend in
-`libs/Mimir/Frontend`, so Node.js 22 or newer has to be on the PATH. The first
+`libs/Mimir/Frontend`, so Node.js 22.15 or newer has to be on the PATH. The first
 start makes what it does not find — and says so in its banner:
 
 - the login `admin` (group `admins`) with a password shown **once**,

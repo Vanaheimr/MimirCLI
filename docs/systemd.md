@@ -35,7 +35,7 @@ The commands below are for that Linux machine.
 
 ## 1. Build it
 
-The build needs the .NET 11 SDK and Node.js 22 or newer, for the frontend.
+The build needs the .NET 11 SDK and Node.js 22.15 or newer, for the frontend.
 Build on any machine that has them; the target machine needs only the .NET 11
 runtime.
 

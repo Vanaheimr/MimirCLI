@@ -138,6 +138,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// </summary>
         public TotpSecrets            Totp                      { get; }
 
+        /// <summary>
+        /// The logins' passkeys.
+        /// </summary>
+        public Passkeys               Passkeys                  { get; }
+
         /// <summary>The links for people without a login.</summary>
         public Shares                 Shares                    { get; }
 
@@ -182,10 +187,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             this.Logger    = Logger;
             this.SSHKeys   = new SshKeys(Settings.SSHKeysDirectory);
             this.Totp      = new TotpSecrets(Settings.TotpDirectory);
+            this.Passkeys  = new Passkeys(Settings.PasskeysDirectory);
             this.Shares    = new Shares(Settings.SharesFilePath);
 
-            Directory.CreateDirectory(Settings.ConfigDirectory);
-            Directory.CreateDirectory(Settings.DataDirectory);
+            PrivateFiles.CreateDirectory(Settings.ConfigDirectory);
+            PrivateFiles.CreateDirectory(Settings.DataDirectory);
+
+            RestrictToOwner();
 
             #region The logins: one made up, where there are none
 
@@ -232,6 +240,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             Mounts      = new MountTable(Settings.MountsFilePath);
             FileSystem  = new VirtualFileSystem(Settings.DataDirectory, Accounts, Mounts);
 
+            FileSystem.Versions.KeepFor = TimeSpan.FromDays(Settings.KeepVersionsDays);
+
             if (!Mounts.FileExisted)
             {
 
@@ -258,7 +268,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                          new ReplicationLog(Settings.ReplicationDirectory),
                                          new Peers(Settings.PeersFilePath),
                                          Logger,
-                                         Totp: Totp);
+                                         Totp:     Totp,
+                                         Passkeys: Passkeys);
 
             #endregion
 
@@ -283,7 +294,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
                         using var created = CreateSelfSigned(Settings.Hostname);
 
-                        File.WriteAllBytes(CertificatePath, created.Export(X509ContentType.Pfx, Settings.CertificatePassword));
+                        PrivateFiles.Write(CertificatePath, created.Export(X509ContentType.Pfx, Settings.CertificatePassword));
 
                         generated.Add($"a self-signed TLS certificate for {Settings.Hostname} in {CertificatePath}");
 
@@ -301,6 +312,49 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             }
 
             #endregion
+
+        }
+
+        #endregion
+
+
+        #region (private) RestrictToOwner()
+
+        /// <summary>
+        /// The configuration - password hashes, one-time password secrets, the
+        /// secrets of the peers, the TLS key - and the private directories of
+        /// the logins closed to every other user of this machine: earlier
+        /// versions left them readable under the usual umask. The data directory
+        /// itself stays as it is, since what is mounted from there may be meant
+        /// for others.
+        /// </summary>
+        private void RestrictToOwner()
+        {
+
+            var changed   = 0;
+            var problems  = new List<String>();
+
+            foreach (var directory in new[] {
+                                          Settings.ConfigDirectory,
+                                          Settings.ReplicationDirectory,
+                                          Settings.TotpDirectory,
+                                          Settings.PasskeysDirectory,
+                                          Settings.AcmeDirectory,
+                                          Path.GetDirectoryName(Settings.SSHHostKeyPath)!,
+                                          Settings.SSHKeysDirectory,
+                                          Path.Combine(Settings.DataDirectory, "homes")
+                                      })
+            {
+                changed += PrivateFiles.Restrict(directory, out var refused);
+                problems.AddRange(refused);
+            }
+
+            if (changed > 0)
+                Logger.Log(LogLevel.Warning, $"{changed} file(s) and folder(s) of {Settings.ConfigDirectory} and of the private directories could be read by other users of this machine; now only by the user this server runs as. " +
+                                              "Where others use this machine, take what was in there for known: change the passwords, one-time password secrets and secrets of the peers.");
+
+            foreach (var problem in problems)
+                Logger.Log(LogLevel.Warning, $"Other users of this machine may read this, and it cannot be changed: {problem}");
 
         }
 
@@ -327,7 +381,16 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                                  ServerName         = Settings.ServerName,
                                                  Logger             = Logger,
                                                  Shares             = Shares,
-                                                 Replication        = Replication
+                                                 Replication        = Replication,
+                                                 PasskeyDomain      = Settings.PasskeyDomain,
+                                                 Administration     = Settings.WebAdministration
+                                                                          ? new Administration {
+                                                                                Group        = Configuration.AdminGroup,
+                                                                                WhyNotMount  = WhyNotMountFromTheBrowser,
+                                                                                Url          = () => URL,
+                                                                                Certificate  = () => CertificateSelfSigned ? CertificateFingerprint : null
+                                                                            }
+                                                                          : null
                                              });
 
             StartedAt = DateTimeOffset.UtcNow;
@@ -420,7 +483,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 }
             }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            PrivateFiles.CreateDirectory(Path.GetDirectoryName(path)!);
 
             var key = SshHostKey.GenerateEd25519();
 
@@ -465,6 +528,39 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
         #endregion
 
+
+        #region WhyNotMountFromTheBrowser(Directory)
+
+        /// <summary>
+        /// Why the directory - a full path - is not for the browser to mount;
+        /// null where it is: below the data directory, and neither the private
+        /// directories nor the configuration, which holds the secrets.
+        /// Everything else of this machine is mounted on the command line,
+        /// where a browser somebody got hold of does not reach.
+        /// </summary>
+        public String? WhyNotMountFromTheBrowser(String Directory)
+        {
+
+            var data      = Path.GetFullPath(Settings.DataDirectory);
+            var relative  = Path.GetRelativePath(data, Directory);
+
+            if (relative == "." || Path.IsPathRooted(relative) || relative.Split(Path.DirectorySeparatorChar)[0] == ".." || relative.Contains(':'))
+                return $"In the browser only directories below {data} are mounted. For others: 'mount add <path> <directory>' on the server's command line.";
+
+            if (relative.Split(Path.DirectorySeparatorChar)[0].Equals("homes", StringComparison.OrdinalIgnoreCase))
+                return "Those are the private directories of the logins. 'mount add' on the server's command line mounts them, where that is what is wanted.";
+
+            var config    = Path.GetFullPath(Settings.ConfigDirectory);
+
+            foreach (var (outer, inner) in new[] { (config, Directory), (Directory, config) })
+                if (Path.GetRelativePath(outer, inner) is String below && !Path.IsPathRooted(below) && below.Split(Path.DirectorySeparatorChar)[0] != "..")
+                    return "The configuration of this server is there, with its secrets.";
+
+            return null;
+
+        }
+
+        #endregion
 
         #region CertificateFingerprint
 

@@ -348,6 +348,47 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
         }
 
         [Test]
+        public async Task WhatWasRemoved_IsBroughtBack_OnTheConsole()
+        {
+
+            await using var instance = New(Settings(UseTLS: false));
+
+            var cli = new MimirCLI(instance);
+
+            async Task<String> Run(params String[] Arguments)
+                => String.Join("\n", await new TrashCommand(cli).Execute([ "trash", .. Arguments ], CancellationToken.None));
+
+            instance.Accounts.Add("alice", null);
+
+            var view  = instance.FileSystem.For(instance.Accounts.Find("alice")!);
+            var path  = VirtualPath.Parse("/shared/plan.txt");
+
+            foreach (var text in new[] { "one", "two" })
+                await view.WriteAsync(path, new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text)), Overwrite: true);
+
+            var version = (await view.VersionsAsync(path)).Single().Item.Id;
+
+            Assert.That(await Run("alice", "versions", "/shared/plan.txt"),          Does.Contain(version));
+            Assert.That(await Run("alice", "restore", "/shared/plan.txt", version),  Does.Contain("is what it was then"));
+
+            await view.DeleteAsync(path, Recursive: false);
+
+            var id = (await view.TrashAsync(VirtualPath.Root)).Single().Item.Id;
+
+            Assert.That(await Run("alice"),                       Does.Contain($"{id}  ").And.Contain("/shared/plan.txt"));
+            Assert.That(await Run("alice", "restore", id),        Is.EqualTo("/shared/plan.txt is back."));
+            Assert.That(await Run("alice", "restore", id),        Does.StartWith("NotFound"));
+
+            await view.DeleteAsync(path, Recursive: false);
+
+            Assert.That(await Run("alice", "empty"),              Does.StartWith("1 thing(s)"));
+            Assert.That(await Run("alice"),                       Does.Contain("is empty"));
+            Assert.That(await Run("nobody"),                      Does.Contain("no login"));
+            Assert.That(await Run("alice", "nonsense"),           Does.StartWith("Usage"));
+
+        }
+
+        [Test]
         public async Task SharedLinks_AreMade_Used_AndTakenBack()
         {
 

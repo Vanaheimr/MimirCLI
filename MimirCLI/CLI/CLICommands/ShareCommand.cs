@@ -47,7 +47,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// </summary>
         public const String CommandName = "share";
 
-        private static readonly String[] subcommands = [ "list", "add", "remove" ];
+        private static readonly String[] subcommands = [ "list", "add", "drop", "remove" ];
 
         #endregion
 
@@ -68,9 +68,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
             return (Arguments.Length, what) switch {
                 (2, "add")     => MimirCLI.CompleteNext($"{CommandName} add",    Logins()),
+                (2, "drop")    => MimirCLI.CompleteNext($"{CommandName} drop",   Logins()),
                 (2, "remove")  => MimirCLI.CompleteNext($"{CommandName} remove", Ids()),
                 (2, _)         => MimirCLI.CompleteWord(CommandName, Arguments[1], subcommands),
                 (3, "add")     => MimirCLI.CompleteWord($"{CommandName} add",    Arguments[2], Logins()),
+                (3, "drop")    => MimirCLI.CompleteWord($"{CommandName} drop",   Arguments[2], Logins()),
                 (3, "remove")  => MimirCLI.CompleteWord($"{CommandName} remove", Arguments[2], Ids()),
                 _              => []
             };
@@ -107,13 +109,19 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                                            : share.Expires is DateTimeOffset expires
                                                                  ? $"until {expires.ToLocalTime():yyyy-MM-dd HH:mm}"
                                                                  : "until taken back") +
-                                                      (share.HasPassword ? ", with a password" : ""))
+                                                      (share.HasPassword ? ", with a password" : "") +
+                                                      (share.Kind == ShareKind.Drop
+                                                           ? $", a letter box: {Sizes.Format(share.Received)} arrived{(share.MaxBytes is Int64 most ? $" of {Sizes.Format(most)} at most" : "")}"
+                                                           : ""))
                     ];
 
                 }
 
-                case "add" when Arguments.Length is >= 4 and <= 6:
+                case "add"  when Arguments.Length is >= 4 and <= 6:
+                case "drop" when Arguments.Length is >= 4 and <= 7:
                 {
+
+                    var isDrop = what == "drop";
 
                     var login = Arguments[2];
 
@@ -136,7 +144,23 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
                     }
 
-                    var password = Arguments.Length == 6 ? Arguments[5] : null;
+                    Int64? maxBytes = isDrop ? MimirServer.DefaultDropBytes : null;
+
+                    if (isDrop && Arguments.Length >= 6)
+                    {
+
+                        if (Arguments[5].Equals("unlimited", StringComparison.OrdinalIgnoreCase))
+                            maxBytes = null;
+
+                        else if (Sizes.TryParse(Arguments[5], out var most) && most > 0)
+                            maxBytes = most;
+
+                        else
+                            return [ $"'{Arguments[5]}' is no size such as 500M or 10G, nor 'unlimited'." ];
+
+                    }
+
+                    var password = Arguments.Length == (isDrop ? 7 : 6) ? Arguments[^1] : null;
 
                     FileEntry entry;
 
@@ -152,14 +176,20 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                     if (entry.Kind == FileEntryKind.Virtual || !entry.CanWrite)
                         return [ $"'{login}' may not share {path}: {(entry.Kind == FileEntryKind.Virtual ? "it is a directory of Mimir's own" : "it may read it, but not change it")}." ];
 
-                    var (share, token) = shares.Create(login, path, expires, password);
+                    if (isDrop && !entry.IsDirectory)
+                        return [ $"{path} is a file: a letter box is a directory." ];
 
-                    cli.Server.Logger.Log(LogLevel.Info, $"{cli.Who} shared {path} of '{login}' as {share.Id}" +
+                    var (share, token) = shares.Create(login, path, expires, password, isDrop ? ShareKind.Drop : ShareKind.Read, MaxBytes: maxBytes);
+
+                    cli.Server.Logger.Log(LogLevel.Info, $"{cli.Who} {(isDrop ? "made a letter box of" : "shared")} {path} of '{login}' as {share.Id}" +
                                                          $"{(expires is DateTimeOffset until ? $", until {until:u}" : "")}{(password is not null ? ", with a password" : "")}.");
 
                     return [
                         $"{cli.Server.URL}s/{token}",
-                        $"  - the link to {path} of '{login}', shown this once. It works " +
+                        (isDrop
+                             ? $"  - the letter box {path} of '{login}', shown this once: whoever has the link puts files into it, " +
+                               $"{(maxBytes is Int64 limit ? $"{Sizes.Format(limit)} at most" : "as many as there is room for")}, and sees nothing of what is there. It works "
+                             : $"  - the link to {path} of '{login}', shown this once. It works ") +
                             (expires is DateTimeOffset end ? $"until {end.ToLocalTime():yyyy-MM-dd HH:mm}" : "until it is taken back") +
                             (password is not null ? ", with the password you gave - which is in this command line's history as well." : ".") +
                             $" 'share remove {share.Id}' takes it back."
@@ -194,9 +224,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
         public override String Help()
 
-            => $"{CommandName} [list | add <login> <path> [<days> | never] [<password>] | remove <id>] - " +
+            => $"{CommandName} [list | add <login> <path> [<days> | never] [<password>] | drop <login> <folder> [<days> | never] [<size> | unlimited] [<password>] | remove <id>] - " +
                 "the links for people without a login: a file or folder of a login, to read; " +
-                "'add' makes one for 7 days unless told otherwise, and shows it once";
+                "'add' makes one for 7 days unless told otherwise, and shows it once; " +
+                "'drop' makes a letter box: whoever has the link puts files into the folder, and sees nothing of what is there";
 
         #endregion
 

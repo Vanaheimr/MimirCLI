@@ -40,11 +40,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         private static readonly String[] synopsis = [
             "[--hostname <name>]", "[--name <server name>]",
             "[--web-port <number>]", "[--web-listen <address>]",
+            "[--passkey-domain <domain>]", "[--no-web-admin]",
             "[--ssh-port <number>]", "[--ssh-listen <address>]", "[--no-ssh]",
             "[--authorize-ssh-key <login>=<file.pub>]",
             "[--certificate <file.pfx>]", "[--certificate-password <pw>]", "[--no-tls]",
             "[--acme <e-mail> [--acme-staging | --acme-directory <url>]]",
-            "[--config <dir>]", "[--data <dir>]", "[--frontend <dir>]",
+            "[--config <dir>]", "[--data <dir>]", "[--keep-versions <days>]",
+            "[--frontend <dir>]",
             "[--verbose | --quiet | --log-level <level>]", "[--systemd-unit]", "[--version]"
         ];
 
@@ -81,6 +83,14 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                                                          $"or one address (default: {Configuration.WebListenAddress})")) yield return line;
             yield return "";
 
+            yield return "In the browser:";
+            foreach (var line in Switch("--passkey-domain <domain>",      "what new passkeys are for: 'example.org' for servers that replicate as " +
+                                                                          "files-a.example.org and files-b.example.org, so that a passkey works at " +
+                                                                          "each of them (default: the host name the browser is at)")) yield return line;
+            foreach (var line in Switch("--no-web-admin",                $"no administration there: @{Configuration.AdminGroup} manages logins, mounts and " +
+                                                                          "the other servers on the command line only")) yield return line;
+            yield return "";
+
             yield return "SSH - SFTP for every login with a key, the command line for @" + Configuration.AdminGroup + ":";
             foreach (var line in Switch("--ssh-port <number>",           $"the SSH port (default: {Configuration.SSHPort}; 0 for one the system picks)")) yield return line;
             foreach (var line in Switch("--ssh-listen <address>",         "'localhost' for this machine only, 'any' or one address " +
@@ -111,6 +121,8 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                                                          $"(default: {Shorter(ServerSettings.DefaultFolder("config"))})")) yield return line;
             foreach (var line in Switch("--data <dir>",                   "the private directories of the logins, and what relative mount directories " +
                                                                          $"are relative to (default: {Shorter(ServerSettings.DefaultFolder("data"))})")) yield return line;
+            foreach (var line in Switch("--keep-versions <days>",        $"how long what is removed or replaced can be brought back; 0 keeps nothing " +
+                                                                         $"(default: {Configuration.KeepVersionsDays:0} days)")) yield return line;
             foreach (var line in Switch("--frontend <dir>",               "serve the web frontend from this directory - the webpack output of " +
                                                                           "'npm run watch' in libs/Mimir/Frontend - instead of the built-in one")) yield return line;
             yield return "";

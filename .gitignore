@@ -26,6 +26,7 @@ MimirCLI/config/server.pfx
 MimirCLI/config/acme/
 MimirCLI/config/ssh/
 MimirCLI/config/totp/
+MimirCLI/config/passkeys/
 MimirCLI/config/first-start.txt
 MimirCLI/config/shares.json
 MimirCLI/config/peers.json

@@ -124,7 +124,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             this.Authority      = AuthorityOf(Settings.AcmeDirectoryURL);
             this.Responder      = TLSALPN01ChallengeResponder.WithoutListener();
 
-            Directory.CreateDirectory(Settings.AcmeDirectory);
+            PrivateFiles.CreateDirectory(Settings.AcmeDirectory);
 
             accountKey  = ACMEAccountKey.LoadOrCreate(AccountKeyPath);
             client      = new ACMEClient(Settings.AcmeDirectoryURL,
@@ -133,7 +133,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
             // A certificate authority that refused the key's algorithm, and
             // the account was opened with another: that one is the account now.
-            client.OnAccountKeyChanged += key => File.WriteAllText(AccountKeyPath, key.ToPem());
+            client.OnAccountKeyChanged += key => PrivateFiles.Write(AccountKeyPath, System.Text.Encoding.UTF8.GetBytes(key.ToPem()));
 
             manager     = new ACMECertificateManager(client,
                                                      [ Settings.Hostname ],

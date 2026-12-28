@@ -41,6 +41,15 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// <summary>The web port, HTTP(S); 0 for one the operating system picks - in the tests.</summary>
         public UInt16     WebPort               { get; set; } = Configuration.WebPort;
 
+        /// <summary>
+        /// The domain new passkeys are for; null for the host name the browser is at. Servers that
+        /// replicate need one they are all below, for a passkey to work at each of them.
+        /// </summary>
+        public String?    PasskeyDomain         { get; set; }
+
+        /// <summary>Whether the logins of the admin group administer the server in the browser as well.</summary>
+        public Boolean    WebAdministration     { get; set; } = Configuration.WebAdministration;
+
         /// <summary>"any", "localhost" or one IP address.</summary>
         public String     WebListenAddress      { get; set; } = Configuration.WebListenAddress;
 
@@ -109,6 +118,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// <summary>The private directories of the logins, and what relative mount directories are relative to.</summary>
         public String     DataDirectory         { get; set; } = DefaultFolder("data");
 
+        /// <summary>For how many days what is removed or replaced is kept; 0 for not at all.</summary>
+        public Double     KeepVersionsDays      { get; set; } = Configuration.KeepVersionsDays;
+
         /// <summary>
         /// The web frontend from this directory - the webpack output, while
         /// working on it - instead of the one built into the server.
@@ -149,6 +161,10 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// <summary>The logins' one-time password secrets: one JSON file per login.</summary>
         public String     TotpDirectory
             => Path.Combine(ConfigDirectory, "totp");
+
+        /// <summary>The logins' passkeys: one JSON file per login.</summary>
+        public String     PasskeysDirectory
+            => Path.Combine(ConfigDirectory, "passkeys");
 
         /// <summary>The other servers this one replicates with, and the secrets it shares with them.</summary>
         public String     PeersFilePath

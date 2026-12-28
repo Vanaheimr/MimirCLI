@@ -219,6 +219,26 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
                     #endregion
 
+                    #region In the browser
+
+                    case "--passkey-domain":
+                        if (Value(Arguments, ref i, flag, "a domain") is not String passkeyDomain)
+                            return 2;
+                        passkeyDomain = passkeyDomain.Trim('.').ToLowerInvariant();
+                        if (Uri.CheckHostName(passkeyDomain) != UriHostNameType.Dns)
+                        {
+                            Usage.Say(Console.Error, $"{flag}: '{passkeyDomain}' is no domain. Passkeys are for a name, not for an address.");
+                            return 2;
+                        }
+                        Settings.PasskeyDomain = passkeyDomain;
+                        break;
+
+                    case "--no-web-admin":
+                        Settings.WebAdministration = false;
+                        break;
+
+                    #endregion
+
                     #region The command line over SSH
 
                     case "--ssh-port":
@@ -325,6 +345,17 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                         Settings.DataDirectory = Path.GetFullPath(dataDirectory);
                         break;
 
+                    case "--keep-versions":
+                        if (Value(Arguments, ref i, flag, "a number of days") is not String keepText)
+                            return 2;
+                        if (!Double.TryParse(keepText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var keepDays) || keepDays > 36_500)
+                        {
+                            Usage.Say(Console.Error, $"{flag}: '{keepText}' is no number of days. 0 keeps nothing.");
+                            return 2;
+                        }
+                        Settings.KeepVersionsDays = keepDays;
+                        break;
+
                     case "--frontend":
                         if (Value(Arguments, ref i, flag, "a directory") is not String frontend)
                             return 2;
@@ -391,6 +422,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             if (Settings.UseAcme && Settings.CertificatePath is not null)
             {
                 Usage.Say(Console.Error, "--certificate and --acme contradict each other: the certificate comes from the file, or from the certificate authority.");
+                return 2;
+            }
+
+            if (Settings.PasskeyDomain is String forPasskeys && Settings.Hostname != forPasskeys && !Settings.Hostname.EndsWith($".{forPasskeys}", StringComparison.Ordinal))
+            {
+                Usage.Say(Console.Error, $"--passkey-domain {forPasskeys} is not a domain of this server: --hostname is '{Settings.Hostname}'.");
                 return 2;
             }
 

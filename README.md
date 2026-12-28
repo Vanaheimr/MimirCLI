@@ -14,11 +14,13 @@ CLIs: defaults in code ([`Configuration.cs`](MimirCLI/Configuration.cs)),
 switches for one start, a banner that says what matters, and a command line
 with Tab completion while the server runs.
 
-> **Status: phases 1 to 13 of the work plan.** The server keeps logins, mounts
+> **Status: in use, phases 1 to 14.6 of the work plan.** The server keeps logins, mounts
 > and the virtual file system, speaks its HTTP API over HTTPS — see [the
 > API](libs/Mimir/README.md#the-http-api) — and has a file browser for it:
-> signing in, folders, uploads by drag and drop with progress, previews,
-> renaming, deleting, and links for people without a login. The same files
+> signing in with a password or a passkey, files and whole folders by drag and
+> drop, uploads that go on after a broken connection, previews, a trash and old
+> versions, links and letter boxes for people without a login, and the
+> administration of the server. The same files
 > are a network drive over WebDAV, and every login with a key gets them over
 > SFTP. Its command line is served over SSH as well, and it runs as a systemd
 > service. Two or more servers keep each other alike (`peer`), and the
@@ -40,7 +42,7 @@ dotnet run --project MimirCLI\MimirCLI
 ```
 
 The first build runs `npm install` and webpack for the frontend in
-`libs/Mimir/Frontend`, so Node.js 22.15 or newer has to be on the PATH. The first
+`libs/Mimir/Frontend`, so Node.js 22.18 or newer has to be on the PATH. The first
 start makes what it does not find — and says so in its banner:
 
 - the login `admin` (group `admins`) with a password shown **once**,
@@ -82,6 +84,39 @@ curl.exe -k -u admin:<pw> https://localhost:8443/api/v1/list/shared
 curl.exe -k -u admin:<pw> -o notes.txt https://localhost:8443/api/v1/files/shared/notes.txt
 ```
 
+## Trash and old versions
+
+What is removed or replaced through the server — in the browser, over WebDAV
+or SFTP, by a sync client or another server — is kept for 30 days:
+**Trash** at the top of the browser brings it back, and the clock beside a
+file shows its old versions. At the prompt, `trash alice` lists alice's and
+`trash alice restore <id>` brings something back. `--keep-versions <days>`
+keeps it longer or shorter, `--keep-versions 0` not at all. What is changed
+on the disk behind the server's back is not kept, and none of this is a
+backup: it is on the same disk. See [the
+rules](libs/Mimir/README.md#trash-and-old-versions).
+
+## Your own login
+
+The name at the top right leads to it. Everybody changes their own password
+there, and adds **passkeys**: signing in with a finger, a face or a PIN.
+Passkeys need the server at a host name — not an address — with a certificate
+the browser trusts: `--acme`, or a real one with `--certificate`; on the
+machine itself `localhost` will do. A passkey works at the one host name it
+was made at. For servers that replicate as `files-a.example.org` and
+`files-b.example.org`, start each with `--passkey-domain example.org`, before
+the first passkey is made: then one works at all of them.
+
+## Administration in the browser
+
+The logins of `@admins` find **Administration** at the top: logins with their
+groups, quotas and passwords, shared folders and who may do what with them,
+and the other servers. A change asks for the password once more when it was
+given more than 15 minutes ago. Only folders below the data directory are
+shared from there; any other one is `mount add` at the prompt. The last login
+of `@admins` can neither be removed nor leave the group. `--no-web-admin`
+leaves all of it out: then there is the command line alone.
+
 ## Links for people without a login
 
 The share button beside a file or folder makes a link that anybody who has it
@@ -91,6 +126,13 @@ once; **Shared links** at the top lists yours and takes them back. At the
 prompt, `share add alice /shared/plan.pdf` makes one for alice. A link only
 ever gives away what its login may still change: see
 [the rules](libs/Mimir/README.md#links-for-people-without-a-login).
+
+A folder can be a **letter box** instead: whoever has the link puts files in,
+and sees nothing of what is there — not even whether a name is taken. It
+takes 10 GiB at most unless told otherwise. At the prompt: `share drop alice
+/shared/inbox 7 500M`. When servers replicate, update all of them before the
+first letter box or passkey is made: an older one does not know them, and
+does not hand them on.
 
 ## As a network drive
 
@@ -275,16 +317,19 @@ one the server counts is a warning that names the address it came from:
 ```
 
 The same comes from `HTTP Basic as` (WebDAV), `A one-time password as`,
-`Sign-in with an SSH key as`, `Wrong password for the share` and
-`Replication: a request from ... without the secret of a peer`. A key that
-an SSH client merely tries is no warning: a client tries every key it has.
+`Sign-in with an SSH key as`, `Sign-in with a passkey as`, `Wrong password for
+the share`, `Wrong password of` - where somebody signed in is asked for it once
+more - and `Replication: a request from ... without the secret of a peer`. A
+key that an SSH client merely tries is no warning: a client tries every key it
+has.
 For the systemd service of [docs/systemd.md](docs/systemd.md), whose log is in
 the journal, `/etc/fail2ban/filter.d/mimir.conf`:
 
 ```ini
 [Definition]
-failregex = ^\S+ \[WRN\] (?:Sign-in(?: over SSH| with an SSH key)?|HTTP Basic|A one-time password) as '.*' from <ADDR> failed: [^']*$
+failregex = ^\S+ \[WRN\] (?:Sign-in(?: over SSH| with an SSH key| with a passkey)?|HTTP Basic|A one-time password) as '.*' from <ADDR> failed: [^']*$
             ^\S+ \[WRN\] Wrong password for the share \S+ from <ADDR>\.$
+            ^\S+ \[WRN\] Wrong password of '.*', signed in from <ADDR>, where it was asked for once more\.$
             ^\S+ \[WRN\] Replication: a request from <ADDR> without the secret of a peer\.$
 journalmatch = _SYSTEMD_UNIT=mimir.service
 ```
@@ -316,6 +361,9 @@ stays. The .NET runtime, and the OpenSSL it uses for TLS on Linux, come with
 the distribution's updates: the server takes a new one at its next restart,
 `sudo systemctl restart mimir`.
 
+**Passkeys.** `user passkeys <login>` lists a login's and takes them away, for
+when a device is lost.
+
 ## At the prompt
 
 | Command | What it does |
@@ -324,11 +372,14 @@ the distribution's updates: the server takes a new one at its next restart,
 | `config` | the banner once more |
 | `user list` / `add <login> [<pw>]` / `passwd <login> [<pw>]` / `groups <login> [<group>…]` / `remove <login>` | the logins; without a password one is made up (20 characters) and shown once, a password given has 12 characters at least; `remove` takes their SSH keys, links and locks along |
 | `user keys <login>` / `keys <login> add <public key>` / `keys <login> remove <fingerprint>` | a login's SSH keys — for SFTP, and for the command line where it is in `@admins` |
+| `user passkeys <login> [remove]` | what a login signs in with in the browser instead of the password, and taking all of them away |
 | `user quota <login> [<size>\|none]` | how much a login may keep in its private directory — `500M`, `10G`, `1.5T` — and how much it keeps |
 | `mount list` / `add <path> <dir>` / `remove <path>` / `grant <path> <login\|@group\|*> r\|rw\|none` | the shared directories and who may read or write them |
 | `ls <login> [<path>]` | what a login sees in the virtual file system |
 | `locks` / `locks remove <id>` | the WebDAV locks — what is held open, by whom, for how long — and ending one that is in the way |
 | `share list` / `add <login> <path> [<days>\|never] [<pw>]` / `remove <id>` | the links for people without a login; `add` makes one of the login's, for 7 days unless told otherwise, and shows it once |
+| `share drop <login> <folder> [<days>\|never] [<size>\|unlimited] [<pw>]` | a letter box: whoever has the link puts files into the folder, and sees nothing of what is there |
+| `trash <login>` / `restore <id>` / `remove <id>` / `empty`, `trash <login> versions <path>` / `restore <path> <id>` | what was removed, and the old versions of a file: brought back, or gone for good |
 | `sessions list` / `end <login>` | the browsers signed in and the sessions over SSH, and signing a login out of all of them |
 | `peer list` / `add <name> <url> [<secret> [<cert sha-256>]]` / `remove <name>` / `sync` | the other servers this one replicates with, and how far it is with each; `add` without a secret makes one up and shows the line to give the other server; `sync` asks every peer now |
 | `who` | who is signed in over SSH — at the command line, over SFTP or as a sync client — and which session is yours |
@@ -371,6 +422,9 @@ a copy.
 | `libs/Mimir/` | the server library and its web frontend — submodule |
 | `libs/Hermod/` | HTTP, TLS, SSH, SFTP — submodule |
 | `libs/Styx/` | the command line — submodule |
+| `libs/MetrologicalCBOR.NET/` | CBOR, for Styx, Hermod's passkeys and sync over SSH — submodule |
+| `libs/TOTP.NET/` | time-based one-time passwords, for Hermod — submodule |
+| `SECURITY.md` | how to report a vulnerability |
 
 ```powershell
 dotnet test MimirCLI\MimirCLI.slnx

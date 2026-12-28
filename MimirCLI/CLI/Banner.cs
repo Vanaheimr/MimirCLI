@@ -113,6 +113,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
             Add("configuration",   settings.ConfigDirectory);
             Add("data",            $"{settings.DataDirectory} - the private directories in {Server.FileSystem.HomesDirectory}");
+            Add("trash",           settings.KeepVersionsDays > 0
+                                       ? $"what is removed or replaced is kept for {settings.KeepVersionsDays:0.#} day(s)"
+                                       : "off (--keep-versions 0): what is removed or replaced is gone");
             Add("logins",          Server.Accounts.Count == 1
                                        ? $"1 in {settings.UsersFilePath}"
                                        : $"{Server.Accounts.Count} in {settings.UsersFilePath}");

@@ -97,6 +97,28 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
         #endregion
 
+        #region Administration in the browser
+
+        /// <summary>
+        /// Let the logins of <see cref="AdminGroup"/> administer the server in the browser: logins,
+        /// mounts and their grants, and the other servers. Off, all of that is for the command line -
+        /// on the console and over SSH - alone.
+        /// </summary>
+        public const Boolean   WebAdministration        = true;
+
+        #endregion
+
+        #region Trash and old versions
+
+        /// <summary>
+        /// For how many days what is removed or replaced is kept, to be brought back; 0 for not at
+        /// all. The old versions of a file are thinned over that time, and a disk that runs full
+        /// takes them earlier.
+        /// </summary>
+        public const Double    KeepVersionsDays         = 30;
+
+        #endregion
+
         #region The first start
 
         /// <summary>

@@ -46,7 +46,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// </summary>
         public const String CommandName = "user";
 
-        private static readonly String[] subcommands = [ "list", "add", "passwd", "groups", "keys", "totp", "quota", "remove" ];
+        private static readonly String[] subcommands = [ "list", "add", "passwd", "groups", "keys", "passkeys", "totp", "quota", "remove" ];
 
         #endregion
 
@@ -64,7 +64,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 return [];
 
             var what          = Arguments[1].ToLowerInvariant();
-            var needsAccount  = what is "passwd" or "groups" or "keys" or "totp" or "quota" or "remove";
+            var needsAccount  = what is "passwd" or "groups" or "keys" or "passkeys" or "totp" or "quota" or "remove";
 
             if (Arguments.Length == 2)
                 return needsAccount
@@ -75,6 +75,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                 return Logins().Contains(Arguments[2]) && what is "keys" or "totp"
                            ? MimirCLI.CompleteNext($"{CommandName} {what} {Arguments[2]}", what == "keys" ? [ "add", "remove" ] : [ "new", "remove" ])
                            : MimirCLI.CompleteWord($"{CommandName} {what}", Arguments[2], Logins());
+
+            if (Arguments.Length == 4 && what == "passkeys")
+                return MimirCLI.CompleteWord($"{CommandName} {what} {Arguments[2]}", Arguments[3], [ "remove" ]);
 
             if (Arguments.Length == 4 && what == "totp")
                 return MimirCLI.CompleteWord($"{CommandName} {what} {Arguments[2]}", Arguments[3], [ "new", "remove" ]);
@@ -259,6 +262,39 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
                     }
 
+                    case "passkeys" when Arguments.Length == 3:
+                    {
+
+                        var login = Arguments[2];
+
+                        if (accounts.Find(login) is null)
+                            return [ $"There is no login '{login}'." ];
+
+                        var passkeys = cli.Server.Passkeys.Of(login);
+
+                        return passkeys.Count == 0
+                                   ? [ $"'{login}' has no passkeys. They are added in the browser, by whoever signs in with them." ]
+                                   : [ $"{passkeys.Count} passkey(s) of '{login}':",
+                                       .. passkeys.Select(passkey => $"  {passkey.Passkey.Name} for {passkey.Domain}, since {passkey.Passkey.CreatedAt.ToLocalTime():yyyy-MM-dd}" +
+                                                                     (passkey.Passkey.LastUsedAt is DateTimeOffset used ? $", last used {used.ToLocalTime():yyyy-MM-dd}" : ", never used")) ];
+
+                    }
+
+                    case "passkeys" when Arguments.Length == 4 && Arguments[3].Equals("remove", StringComparison.OrdinalIgnoreCase):
+                    {
+
+                        var login    = Arguments[2];
+                        var removed  = cli.Server.Passkeys.RemoveAll(login);
+
+                        if (removed == 0)
+                            return [ $"'{login}' has no passkeys." ];
+
+                        cli.Server.Logger.Log(LogLevel.Info, $"{cli.Who} took {removed} passkey(s) from the login '{login}'.");
+
+                        return [ $"Took {removed} passkey(s) from '{login}', and signed out the browsers that signed in with them." ];
+
+                    }
+
                     case "totp" when Arguments.Length == 3:
                     {
 
@@ -362,10 +398,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
                         var keys    = cli.Server.SSHKeys.RemoveAll(login);
                         var totp    = cli.Server.Totp.Remove(login);
+                        var passkeys = cli.Server.Passkeys.RemoveAll(login);
                         var shares  = cli.Server.Shares.RemoveAll(login);
                         var locks   = cli.Server.FileSystem.Locks.RemoveAll(login);
                         var also    = (keys   > 0 ? $", its {keys} SSH key(s)"      : "") +
                                       (totp       ? ", its one-time password secret" : "") +
+                                      (passkeys > 0 ? $", its {passkeys} passkey(s)" : "") +
                                       (shares > 0 ? $", its {shares} shared link(s)" : "") +
                                       (locks  > 0 ? $", its {locks} WebDAV lock(s)"  : "");
 
@@ -396,10 +434,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         public override String Help()
 
             => $"{CommandName} [list | add <login> [<password>] | passwd <login> [<password>] | groups <login> [<group>...] | " +
-               $"keys <login> [add <public key> | remove <fingerprint>] | totp <login> [new | remove] | quota <login> [<size> | none] | remove <login>] - " +
+               $"keys <login> [add <public key> | remove <fingerprint>] | passkeys <login> [remove] | totp <login> [new | remove] | quota <login> [<size> | none] | remove <login>] - " +
                 $"the logins; without a password one is made up and shown once, a password given has {Accounts.MinPasswordLength} characters at least; " +
                 "'groups' with groups replaces the ones the login is in; " +
                $"'keys' are its SSH keys - the logins of @{Configuration.AdminGroup} get the command line over SSH with them; " +
+                "'passkeys' are what it signs in with in the browser instead of the password; " +
                 "'totp new' makes the secret of its time-based one-time passwords, for HTTPS and SSH, and shows it once; " +
                 "'quota' is how much it may keep in its private directory: 500M, 10G, or none";
 

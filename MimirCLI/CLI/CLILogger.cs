@@ -118,7 +118,11 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             if (!toAnybody)
                 return;
 
-            var line   = $"{DateTime.Now:HH:mm:ss.fff} {Prefix(Level)} {Message.ReplaceLineEndings(" ")}";
+            // One line, and nothing a terminal would act on: parts of an entry may be what a client sent.
+            var text   = String.Concat(Message.ReplaceLineEndings(" ").
+                                               Select(character => Char.IsControl(character) ? ' ' : character));
+
+            var line   = $"{DateTime.Now:HH:mm:ss.fff} {Prefix(Level)} {text}";
             var color  = Color(Level);
 
             if (toConsole)

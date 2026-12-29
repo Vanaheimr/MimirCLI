@@ -171,13 +171,6 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             var canBeTypedAt = !Console.IsInputRedirected &&
                                !Console.IsOutputRedirected;
 
-            Console.WriteLine(canBeTypedAt
-                                  ? "Type 'help' for what can be typed here, Tab to complete, 'quit' or Ctrl+C to stop."
-                                  : Console.IsInputRedirected
-                                        ? "Press Ctrl+C to stop. (No terminal here: the commands are read from the input, one per line, and 'quit' among them stops.)"
-                                        : "Press Ctrl+C to stop. (No terminal here, so nothing to type at.)");
-            Console.WriteLine();
-
             var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
             void OnCancelKeyPress(Object? Sender, ConsoleCancelEventArgs Event)
@@ -206,6 +199,15 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
             try
             {
+
+                // Only now, when both are listened to: whoever waits for this line
+                // may ask the server to stop the moment it is there.
+                Console.WriteLine(canBeTypedAt
+                                      ? "Type 'help' for what can be typed here, Tab to complete, 'quit' or Ctrl+C to stop."
+                                      : Console.IsInputRedirected
+                                            ? "Press Ctrl+C to stop. (No terminal here: the commands are read from the input, one per line, and 'quit' among them stops.)"
+                                            : "Press Ctrl+C to stop. (No terminal here, so nothing to type at.)");
+                Console.WriteLine();
 
                 if (canBeTypedAt)
                     promptLeft = await Prompt(stopped.Task);
@@ -269,9 +271,13 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             while (!QuitCLI && !Stopped.IsCompleted)
             {
 
-                var reading = Input.ReadLineAsync(stopping.Token).AsTask();
+                // On a thread of its own: the console's reader blocks the one it
+                // is called on, also when asked not to, for as long as whoever
+                // holds the other end of a pipe says nothing.
+                var reading = Task.Run(() => Input.ReadLineAsync(stopping.Token).AsTask());
 
-                // Not every input heeds the token: a console's waits on.
+                // Nor does it heed the token: it is left behind, waiting, on a
+                // thread that keeps no process from ending.
                 if (await Task.WhenAny(reading, Stopped) == Stopped)
                     return false;
 

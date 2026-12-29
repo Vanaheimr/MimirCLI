@@ -17,7 +17,9 @@
 
 #region Usings
 
+using System.Diagnostics;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 #endregion
@@ -289,6 +291,104 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
 
             Assert.That(await waiting.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken), Is.False);
             pipe.Dispose();
+
+        }
+
+        /// <summary>
+        /// Reads as the console does: ReadLineAsync blocks until there is a line.
+        /// </summary>
+        private sealed class BlockingReader(ManualResetEventSlim Line) : TextReader
+        {
+            public override ValueTask<String?> ReadLineAsync(CancellationToken CancellationToken)
+            {
+                Line.Wait(CancellationToken.None);
+                return ValueTask.FromResult<String?>(null);
+            }
+        }
+
+        [Test]
+        [CancelAfter(30_000)]
+        public async Task AnInputThatBlocks_KeepsNobodyFromStopping(CancellationToken CancellationToken)
+        {
+
+            await using var instance = New(Settings(UseTLS: false));
+
+            using var line = new ManualResetEventSlim();
+            var stopped    = new TaskCompletionSource();
+
+            try
+            {
+
+                // On a thread of its own, so that a call that blocks fails the test rather than hangs it.
+                var running = Task.Run(() => new MimirCLI(instance).RunCommandsFrom(new BlockingReader(line), new StringWriter(), stopped.Task), CancellationToken);
+
+                await Task.Delay(100, CancellationToken);
+                stopped.SetResult();
+
+                Assert.That(await running.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken), Is.False);
+
+            }
+            finally
+            {
+                line.Set();
+            }
+
+        }
+
+        [DllImport("libc", EntryPoint = "kill")]
+        private static extern Int32 Kill(Int32 ProcessId, Int32 Signal);
+
+        /// <summary>
+        /// The program itself: asked to stop the moment it says how, with an
+        /// input that is open and says nothing, as a supervisor may hold it.
+        /// </summary>
+        [Test]
+        [CancelAfter(60_000)]
+        public async Task SIGTERM_AtTheReadyLine_WithAnOpenInput_StopsItCleanly(CancellationToken CancellationToken)
+        {
+
+            // Windows has no SIGTERM.
+            Assume.That(OperatingSystem.IsWindows(), Is.False);
+
+            var start = new ProcessStartInfo("dotnet") {
+                            RedirectStandardInput   = true,
+                            RedirectStandardOutput  = true
+                        };
+
+            foreach (var argument in new[] { typeof(MimirCLI).Assembly.Location,
+                                             "--web-port", "0", "--no-ssh",
+                                             "--config",   Path.Combine(directory, "config"),
+                                             "--data",     Path.Combine(directory, "data") })
+                start.ArgumentList.Add(argument);
+
+            using var program = Process.Start(start)!;
+
+            try
+            {
+
+                String? line;
+
+                do
+                    line = await program.StandardOutput.ReadLineAsync(CancellationToken);
+                while (line is not null && !line.StartsWith("Press Ctrl+C to stop.", StringComparison.Ordinal));
+
+                Assert.That(line,                  Is.Not.Null, "it never said that it runs");
+                Assert.That(Kill(program.Id, 15),  Is.Zero);
+
+                var rest = await program.StandardOutput.ReadToEndAsync(CancellationToken).WaitAsync(TimeSpan.FromSeconds(20), CancellationToken);
+                await program.WaitForExitAsync(CancellationToken);
+
+                Assert.Multiple(() => {
+                    Assert.That(program.ExitCode,  Is.Zero);
+                    Assert.That(rest,              Does.Contain("Shutdown requested"));
+                });
+
+            }
+            finally
+            {
+                if (!program.HasExited)
+                    program.Kill(entireProcessTree: true);
+            }
 
         }
 

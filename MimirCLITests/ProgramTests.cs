@@ -177,6 +177,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
         [TestCase("--log-level", "loud")]
         [TestCase("--keep-versions", "forever")]
         [TestCase("--keep-versions", "-1")]
+        [TestCase("--keep-versions", "NaN")]
+        [TestCase("--keep-removals", "never")]
+        [TestCase("--keep-removals", "29")]
+        [TestCase("--keep-removals", "-1")]
+        [TestCase("--keep-removals", "NaN")]
+        [TestCase("--keep-removals")]
         [TestCase("--passkey-domain", "10.0.0.1")]
         [TestCase("--passkey-domain", "example.org")]
         [TestCase("--certificate", "no-such-file.pfx")]
@@ -188,6 +194,21 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
 
             Assert.That(Program.Parse(Arguments, new ServerSettings()), Is.EqualTo(2));
             Assert.That(error.ToString(), Is.Not.Empty);
+
+        }
+
+        [Test]
+        public void KeepRemovals_IsAYear_OrMore_OrLess_OrForever()
+        {
+
+            var settings = new ServerSettings();
+            Assert.That(settings.KeepRemovalsDays, Is.EqualTo(365));
+
+            Assert.That(Program.Parse([ "--keep-removals", "30" ],      settings), Is.Null);
+            Assert.That(settings.KeepRemovalsDays, Is.EqualTo(30));
+
+            Assert.That(Program.Parse([ "--keep-removals", "forever" ], settings), Is.Null);
+            Assert.That(settings.KeepRemovalsDays, Is.Null);
 
         }
 

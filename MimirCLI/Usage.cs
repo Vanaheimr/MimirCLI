@@ -46,7 +46,7 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
             "[--certificate <file.pfx>]", "[--certificate-password <pw>]", "[--no-tls]",
             "[--acme <e-mail> [--acme-staging | --acme-directory <url>]]",
             "[--config <dir>]", "[--data <dir>]", "[--keep-versions <days>]",
-            "[--frontend <dir>]",
+            "[--keep-removals <days>|forever]", "[--frontend <dir>]",
             "[--verbose | --quiet | --log-level <level>]", "[--systemd-unit]", "[--version]"
         ];
 
@@ -123,6 +123,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                                                          $"are relative to (default: {Shorter(ServerSettings.DefaultFolder("data"))})")) yield return line;
             foreach (var line in Switch("--keep-versions <days>",        $"how long what is removed or replaced can be brought back; 0 keeps nothing " +
                                                                          $"(default: {Configuration.KeepVersionsDays:0} days)")) yield return line;
+            foreach (var line in Switch("--keep-removals <days>|forever", "how long other servers and sync clients are told which files were removed; one " +
+                                                                          "that was away for longer keeps them " +
+                                                                         $"(default: {Configuration.KeepRemovalsDays:0} days, at least {Configuration.LeastKeepRemovalsDays:0})")) yield return line;
             foreach (var line in Switch("--frontend <dir>",               "serve the web frontend from this directory - the webpack output of " +
                                                                           "'npm run watch' in libs/Mimir/Frontend - instead of the built-in one")) yield return line;
             yield return "";

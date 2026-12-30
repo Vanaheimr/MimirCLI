@@ -269,7 +269,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                                          new Peers(Settings.PeersFilePath),
                                          Logger,
                                          Totp:     Totp,
-                                         Passkeys: Passkeys);
+                                         Passkeys: Passkeys) {
+                              KeepRemovals = Settings.KeepRemovalsDays is Double days ? TimeSpan.FromDays(days) : null
+                          };
 
             #endregion
 

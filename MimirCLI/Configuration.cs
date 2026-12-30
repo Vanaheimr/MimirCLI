@@ -119,6 +119,22 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
 
         #endregion
 
+        #region The replication
+
+        /// <summary>
+        /// For how many days this server remembers which files and directories were removed, and
+        /// tells it to servers and sync clients that still have them; null for ever.
+        /// </summary>
+        public static readonly Double?  KeepRemovalsDays  = 365;
+
+        /// <summary>
+        /// The least it may be set to: a sync client that was away for longer - on holiday, say -
+        /// does not learn what was removed meanwhile.
+        /// </summary>
+        public const Double    LeastKeepRemovalsDays    = 30;
+
+        #endregion
+
         #region The first start
 
         /// <summary>

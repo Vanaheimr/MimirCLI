@@ -200,6 +200,12 @@ certificate; the client shows the one it was given, to compare. One server is
 enough: the client learns the others it replicates
 with (`peer`) and goes on with them when this one is down.
 
+What was removed is remembered for a year, so that a computer or another
+server that still has it does not bring it back; a client that was away for
+longer keeps those files. `--keep-removals <days>` makes that longer or
+shorter, 30 days at least, and `--keep-removals forever` forgets nothing. See
+[the rules](libs/Mimir/README.md#replication).
+
 The client can also keep no password at all:
 - `account bob --key <private key file>` signs in with one of bob's SSH keys
   (`user keys bob add ...`).

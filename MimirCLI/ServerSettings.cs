@@ -121,6 +121,9 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
         /// <summary>For how many days what is removed or replaced is kept; 0 for not at all.</summary>
         public Double     KeepVersionsDays      { get; set; } = Configuration.KeepVersionsDays;
 
+        /// <summary>For how many days it is remembered which files and directories were removed; null for ever.</summary>
+        public Double?    KeepRemovalsDays      { get; set; } = Configuration.KeepRemovalsDays;
+
         /// <summary>
         /// The web frontend from this directory - the webpack output, while
         /// working on it - instead of the one built into the server.

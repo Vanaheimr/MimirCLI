@@ -348,12 +348,31 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                     case "--keep-versions":
                         if (Value(Arguments, ref i, flag, "a number of days") is not String keepText)
                             return 2;
-                        if (!Double.TryParse(keepText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var keepDays) || keepDays > 36_500)
+                        if (!Double.TryParse(keepText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var keepDays) ||
+                            keepDays is not (>= 0 and <= 36_500))
                         {
                             Usage.Say(Console.Error, $"{flag}: '{keepText}' is no number of days. 0 keeps nothing.");
                             return 2;
                         }
                         Settings.KeepVersionsDays = keepDays;
+                        break;
+
+                    case "--keep-removals":
+                        if (Value(Arguments, ref i, flag, "a number of days, or 'forever'") is not String removalsText)
+                            return 2;
+                        if (removalsText == "forever")
+                        {
+                            Settings.KeepRemovalsDays = null;
+                            break;
+                        }
+                        if (!Double.TryParse(removalsText, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var removalsDays) ||
+                            removalsDays is not (>= Configuration.LeastKeepRemovalsDays and <= 36_500))
+                        {
+                            Usage.Say(Console.Error, $"{flag}: '{removalsText}' is neither 'forever' nor a number of days from {Configuration.LeastKeepRemovalsDays:0} on. " +
+                                                     "A sync client that was away for longer does not learn what was removed.");
+                            return 2;
+                        }
+                        Settings.KeepRemovalsDays = removalsDays;
                         break;
 
                     case "--frontend":

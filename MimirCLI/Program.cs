@@ -91,6 +91,12 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI
                         => $"The file server could not start: {(created?.Server is null ? $"the web port {settings.WebPort}" : $"the SSH port {settings.SSHPort}")} is in use already. " +
                            $"Another instance? {(created?.Server is null ? "--web-port" : "--ssh-port")} chooses another.",
 
+                    // Windows has no ports that need privileges. It says this of a port that
+                    // somebody has for themselves on every address, and of one it has set aside.
+                    SocketException { SocketErrorCode: SocketError.AccessDenied } when OperatingSystem.IsWindows()
+                        => $"The file server could not start: {(created?.Server is null ? $"the web port {settings.WebPort}" : $"the SSH port {settings.SSHPort}")} is in use already, or Windows has set it aside: " +
+                           $"\"netsh interface ipv4 show excludedportrange tcp\" shows those. {(created?.Server is null ? "--web-port" : "--ssh-port")} chooses another.",
+
                     SocketException { SocketErrorCode: SocketError.AccessDenied }
                         => $"The file server could not start: it may not bind port {(created?.Server is null ? settings.WebPort : settings.SSHPort)}. Ports below 1024 need privileges: " +
                             "CAP_NET_BIND_SERVICE on Linux, or a port-forward.",

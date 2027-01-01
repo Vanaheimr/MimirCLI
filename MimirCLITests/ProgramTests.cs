@@ -15,6 +15,12 @@
  * limitations under the License.
  */
 
+#region Usings
+
+using System.Net.Sockets;
+
+#endregion
+
 namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
 {
 
@@ -209,6 +215,53 @@ namespace org.GraphDefined.Vanaheimr.Mimir.CLI.Tests
 
             Assert.That(Program.Parse([ "--keep-removals", "forever" ], settings), Is.Null);
             Assert.That(settings.KeepRemovalsDays, Is.Null);
+
+        }
+
+        /// <summary>
+        /// Somebody has the port on every address, and for themselves: Windows says
+        /// "access denied" of that, and not that the port is taken.
+        /// </summary>
+        [TestCase("web")]
+        [TestCase("ssh")]
+        public async Task APortSomebodyHas_IsSaidToBeInUse_AndNotToNeedPrivileges(String Which)
+        {
+
+            var root            = Directory.CreateTempSubdirectory("mimir-port-").FullName;
+
+            using var somebody  = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+
+            if (OperatingSystem.IsWindows())
+                somebody.ExclusiveAddressUse = true;
+
+            somebody.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Any, 0));
+            somebody.Listen();
+
+            var port            = ((System.Net.IPEndPoint) somebody.LocalEndPoint!).Port.ToString();
+
+            try
+            {
+
+                var exitCode = await Program.Main([ "--config",   Path.Combine(root, "config"),
+                                                    "--data",     Path.Combine(root, "data"),
+                                                    "--web-port", Which == "web" ? port : "0",
+                                                    "--ssh-port", Which == "ssh" ? port : "0",
+                                                    "--quiet" ]).WaitAsync(TimeSpan.FromMinutes(1));
+
+                var said     = error.ToString().ReplaceLineEndings(" ");
+
+                Assert.Multiple(() => {
+                    Assert.That(exitCode, Is.EqualTo(1));
+                    Assert.That(said,     Does.Contain($"the {(Which == "web" ? "web" : "SSH")} port {port} is in use already"));
+                    Assert.That(said,     Does.Contain($"--{Which}-port chooses another"));
+                    Assert.That(said,     Does.Not.Contain("privileges"));
+                });
+
+            }
+            finally
+            {
+                Directory.Delete(root, true);
+            }
 
         }
 
